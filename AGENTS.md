@@ -85,7 +85,7 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 
 # Active Work
 
-- 2026-11-11 Android course widgets restyled to Pixel/Material You (dynamic color v31+, system radii, Google Sans, big tabular countdown + tonal next-class chip); source only, emulator-previewed at .local/preview/pixel-widget/. Awaiting user UI review before version bump/packaging/device install; real Xiaomi appearance unverified.
+- 2026-11-11 client0.5.6/code29 (Material You course widgets: dynamic color v31+, system radii, Google Sans, big tabular countdown + tonal next-class chip) is installed ONLY on Redmi K70 (UID10257/firstInstall2026-11-10/signature/widget providers retained). Not pushed/tagged/released; Pad and desktops stay0.5.5. Pending: user check of real widget look on the phone, then decide push+Release v0.5.6 and Pad install. Mac has no signing key: build unsigned here, sign on OMEN with apksigner directly (see docs/log 2026-11-11).
 
 - AI Decision link_task (target=record|timer) and create→complete adapter run against production OpenAPI2.1.0, gated on GET /health data.capabilities.taskRecordLinks===true; AI owns its ledger/fingerprint/unknown-result reconciliation (docs/design/api.md). No live association was test-written; the first natural AI association/backfill remains unaccepted.
 
