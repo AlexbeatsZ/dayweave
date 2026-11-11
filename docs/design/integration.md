@@ -20,7 +20,7 @@ Default Asia/Shanghai for all schedule days, task dates and time-record grouping
 
 ## Widgets
 
-Native RemoteViews, 2x2 and 4x2 variants, :widgetProvider process, miui exposure updates, no WebView dependency. Read committed unified data and calculate next occurrence with java.time. Show current/next class, absolute date, classroom, zone and Chronometer to next boundary. Update on writes, boot, clock/timezone change, exposure, periodic and inexact boundary alarm. Android may delay alarms; no exact-alarm permission is required. App pin request is optional; launcher always allows manual add.
+Native RemoteViews, 2x2 and 4x2 variants, :widgetProvider process, miui exposure updates, no WebView dependency. Read committed unified data and calculate next occurrence with java.time. Show current/next class, absolute date, classroom, zone and Chronometer to next boundary, styled as a Material You widget (dynamic color on Android 12+, see platforms.md). Update on writes, boot, clock/timezone change, exposure, periodic and inexact boundary alarm. Android may delay alarms; no exact-alarm permission is required. App pin request is optional; launcher always allows manual add.
 
 ## AI API
 

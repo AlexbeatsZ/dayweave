@@ -32,11 +32,11 @@ React / TypeScript 负责任务、日期、重复、活动计时、课程、统�
 
 - 单一主题偏好仍为 light / dark / system；把解析与应用集中到独立模块，启动时先应用上次主题，数据加载后使用真实设置。系统跟随模式持续响应变化。
 - CSS 原生颜色方案、输入控件、浏览器主题色、Electron nativeTheme 与 Android 系统栏统一更新。暗色使用低亮度背景和独立的表面层次，避免浅色闪屏。
-- 普通容器使用中性灰阶，暗色正文白/浅灰，冰蓝色只突出操作与选中状态。预加载/桌面/WebView/启动屏的底色保持一致；原生组件共用中性灰与冰蓝资源。具体色值与分工见 mobile-interface.md。
+- 普通容器使用中性灰阶，暗色正文白/浅灰，冰蓝色只突出操作与选中状态。预加载/桌面/WebView/启动屏的底色保持一致；Android 课程小组件例外，见下节（Material You 动态取色）。具体色值与分工见 mobile-interface.md。
 - 手机界面遵守 safe-area 和动态视口；输入至少 16 px，主要点击区域至少 44 px。桌面侧栏常驻；手机通过抽屉访问当前模块的清单/活动与标签。各颜色与映射走统一状态，不能复制一份桌面配置。
 
 ## Dayweave 课程组件
 
 CourseWidgetProvider / CompactCourseWidgetProvider 放在 :widgetProvider。主进程每次持久化后生成只含 schedule 的小快照，组件只读快照并用 CourseSchedule/java.time 计算实例，不加载 React/Capacitor。组件刷新遵循 Android 与小米官方规范（https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1584）。不申请精确闹钟权限；后台省电可能延迟边界刷新，曝光、写入与打开应用会刷新。
 
-侧载 APK 使用标准 Android provider 注册，不设置小米商店的 miuiWidget/miuiWidgetVersion 标记。Pad 6 Pro 实测可在「小组件 → 安卓小部件 → 时织」找到并添加；之前带商店标记时在已检查的选择器中不可见。保留独立进程与曝光事件兼容。requestPinAppWidget 返回成功但未显示确认，因此界面始终提供手动路径。组件用 values/values-night 共用灰阶与冰蓝资源，内容垂直居中，较高的平板单元格放大标题和倒计时。
+侧载 APK 使用标准 Android provider 注册，不设置小米商店的 miuiWidget/miuiWidgetVersion 标记。Pad 6 Pro 实测可在「小组件 → 安卓小部件 → 时织」找到并添加；之前带商店标记时在已检查的选择器中不可见。保留独立进程与曝光事件兼容。requestPinAppWidget 返回成功但未显示确认，因此界面始终提供手动路径。组件采用 Pixel/Google 自带组件的 Material You 风格（用户 2026-11-11 要求）：Android 12+ 由 values-v31/values-night-v31 把 widget_surface/ink/accent/muted/faint/container 映射到系统动态色（neutral2_50/800 表面、accent1 强调、accent1_100/700 标签底），圆角取 `system_app_widget_background_radius`/`inner_radius` 并 clipToOutline；Android 12 以下用 values/values-night 的静态 M3 色值，强调色仍为冰蓝。字体写 google-sans / google-sans-text(-medium)，Pixel 系 ROM 用 Google Sans，其余系统（含澎湃）自动回落默认字体。层级：状态（强调色）→ 标题（常规字重而非粗体）→ 时间·教室 → 等宽数字大倒计时（Chronometer 只显示 `%s`，"后上课/后下课" 是独立标签）→ 4×2 的"下一节/教师/设备时间"放在 tonal 胶囊里，空时隐藏。2×2 倒计时标签在数字下方（H:MM:SS 已占满宽度）；无课时隐藏时间行和倒计时。高度 ≥180dp 时放大字号，2×2 标题允许两行并显示时区，较小 2×2 不显示时区。改动后在 Pixel_API36 模拟器的暗/亮两种模式和小/大两档尺寸截图检查（`.local/preview/pixel-widget/`）。
