@@ -7,6 +7,8 @@ export function createGateway(options?: {
   syncPort?: number;
   mcpPort?: number;
   omenFilesPort?: number;
+  rogFilesPort?: number;
+  macFilesPort?: number;
 }): {
   server: Server;
   listen(): Promise<AddressInfo>;

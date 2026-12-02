@@ -6,6 +6,8 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 
 # Current State
 
+- 2026-12-01: shared HTTPS gateway adds three distinct Gemini MCP namespaces: omen-files→18784, rog-files→18785, mac-files→18786. Exact OAuth/discovery routes and 1 MiB limits apply to each; original gateway task/wrappers and other services are preserved. 6 focused gateway tests and all three public authenticated native-host probes passed. See docs/design/https-gateway.md.
+
 - 2026-11-21 ROG 共享网关新增 OMEN 文件 MCP 的独立 HTTPS 路由。ROG 回环 18784 由 OMEN SSH 反向转发，原 AI Decision 使用 18783。网关原任务入口不变，部署只更新常驻网关模块。公网 OAuth 元数据与未授权隔离已验证。见 docs/design/https-gateway.md。
 
 - 2026-11-16 客户端 0.5.14/code37 品牌更新：安装后显示名统一为英文 Dayweave（原“时织”），换 Pixel 2026 白底图标；appId、profile 与 Android 签名不变，Server 仍为 0.2.10。已原位安装 Mac（托盘重启）、OMEN（备份 profile 后静默安装并在 Session1 恢复托盘）、ROG 桌面（保持关闭）、Redmi K70（code37，首次安装时间不变）。按用户要求未发 Release、未做界面/同步验收；平板离线跳过。

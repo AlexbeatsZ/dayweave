@@ -18,9 +18,15 @@ Vultr Debian 13 上 HAProxy 拥有公网 TCP 443，以 TLS ClientHello SNI 将 `
 
 精确 `GET/HEAD /dayweave/calendar/<64位十六进制密钥>.ics` 转发至中心 `49732/calendar/<密钥>.ics`。中心核对可撤销日历密钥后只输出 Event ICS。网关拒绝其他方法、查询串和不匹配的自动路径，原同步路由继续要求 POST。该 ICS 路由已随 0.5.9 与 Server 0.2.6 交付，Google/Outlook/Apple 使用用户复制的 HTTPS 订阅链接。实际公网账户订阅验收单独记录。数据与映射契约见 arrangements.md。
 
-## OMEN 文件 MCP
+## Gemini 三机 MCP
 
-`/omen-files/mcp` 和精确 OAuth 路由转发至 ROG 回环 18784。OMEN 使用既有 SSH 连接将该回环端口转发至本机文件服务。认证、目录授权和文件读取均由 OMEN 的独立服务负责。网关拒绝该命名空间未明确登记的路径，请求体限制为 1 MiB。AI Decision 拥有独立的回环 18783。2026-11-21 已在原 ROG 任务下验证这两条公网 MCP 路径的未授权响应均为 401，新路由的 OAuth 元数据为 200。
+用户要求 Gemini 中明确显示三个独立 MCP，各自只包含对应机器工具。保留 `/omen-files/mcp`→18784，并增加 `/rog-files/mcp`→18785、`/mac-files/mcp`→18786。三条端口均由各自 OMEN supervisor 反向转发至 ROG 回环，后端为 Gemini Local Tools 的对应实例；ROG/Mac 实例通过 SSH stdio 直接运行目标机器原有 Codex Local Tools，规则与技能也来自目标机器。
+
+每个命名空间只允许现有 mcp/authorize/token/register/revoke/consent 及 OAuth discovery 精确路径，拒绝未知路径，维持 1 MiB 请求限制与逐跳头过滤。AI Decision 继续使用独立18783。Gemini 将同一域名的应用共用一个账号关联，因此三机服务共享原 OMEN OAuth issuer/resource；入口的工具目录仍分别限定为13项。认证和工具准入由 Gemini Local Tools 负责，网关不读授权库。
+
+2026-12-01：6项独立网关测试通过，覆盖三个不同后端、所有 OAuth/discovery 路径、认证头和查询串保留、未知路径拒绝及既有同步/订阅/日历兼容。ROG 原 DayweaveHttpsGateway 任务/包装器保持，部署只增加此模块的三机路由，原运行副本中的无关兼容路由不随本次改动删除。三条公网 MCP 已返回对应机器名、13项工具、真实 hostname、规则来源与 README 首行；匿名和撤销验证令牌返回401。
+
+复用该模块到其他项目时，必须重新审查本设计、调用方配置与现有运行副本差异，不直接复制端口或 OAuth 身份假设。
 
 ## 2026-11-08 AI Decision MCP
 

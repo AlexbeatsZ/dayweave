@@ -33,7 +33,9 @@ function inOAuthNamespace(rawPath, namespace) {
 }
 
 const decisionRoutes = oauthRoutes('ai-decision');
-const omenFileRoutes = oauthRoutes('omen-files');
+const localToolRoutes = new Map(
+  ['omen', 'rog', 'mac'].map((machine) => [`${machine}-files`, oauthRoutes(`${machine}-files`)]),
+);
 const hopHeaders = new Set([
   'connection',
   'keep-alive',
@@ -64,18 +66,35 @@ export function createGateway({
   syncPort = 49732,
   mcpPort = 18783,
   omenFilesPort = 18784,
+  rogFilesPort = 18785,
+  macFilesPort = 18786,
 } = {}) {
-  for (const value of [port, subscriptionPort, syncPort, mcpPort, omenFilesPort])
+  for (const value of [
+    port,
+    subscriptionPort,
+    syncPort,
+    mcpPort,
+    omenFilesPort,
+    rogFilesPort,
+    macFilesPort,
+  ])
     if (!Number.isInteger(value) || value < 0 || value > 65535)
       throw new Error('Invalid loopback port');
+  const localToolPorts = new Map([
+    ['omen-files', omenFilesPort],
+    ['rog-files', rogFilesPort],
+    ['mac-files', macFilesPort],
+  ]);
   const server = http.createServer((request, response) => {
     const automatic = request.url?.startsWith('/dayweave');
     const calendar = /^\/dayweave\/calendar\/[a-f0-9]{64}\.ics$/.test(request.url ?? '');
     const rawPath = (request.url ?? '').split('?')[0];
-    const filePath = omenFileRoutes.get(rawPath);
+    const fileNamespace = [...localToolRoutes.keys()].find((namespace) =>
+      inOAuthNamespace(rawPath, namespace),
+    );
+    const filePath = localToolRoutes.get(fileNamespace)?.get(rawPath);
     const mcpPath = filePath ?? decisionRoutes.get(rawPath);
-    const mcpNamespace =
-      inOAuthNamespace(rawPath, 'ai-decision') || inOAuthNamespace(rawPath, 'omen-files');
+    const mcpNamespace = inOAuthNamespace(rawPath, 'ai-decision') || Boolean(fileNamespace);
     const reject = (status) => {
       request.resume();
       response.writeHead(status, { 'Cache-Control': 'no-store', Connection: 'close' }).end();
@@ -89,7 +108,7 @@ export function createGateway({
     if (Number(request.headers['content-length'] ?? 0) > limit) return reject(413);
     const headers =
       automatic && !calendar ? { 'Content-Type': 'application/json' } : headersFor(request.headers);
-    const mcpUpstream = filePath ? omenFilesPort : mcpPort;
+    const mcpUpstream = filePath ? localToolPorts.get(fileNamespace) : mcpPort;
     const upstreamPort = automatic ? syncPort : mcpPath ? mcpUpstream : subscriptionPort;
     const upstream = http.request(
       {
