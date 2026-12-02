@@ -29,7 +29,6 @@ export const taskInputSchema = taskSchema
     estimatedMinutes: true,
     actualMinutes: true,
     difficulty: true,
-    priority: true,
     listId: true,
     dates: true,
     tags: true,
@@ -153,7 +152,7 @@ export const openapi = {
   openapi: '3.0.3',
   info: {
     title: 'Dayweave AI API',
-    version: '2.9.0',
+    version: '2.10.0',
     description:
       '时织 Windows/macOS 本机接口。应用运行时可用；实际地址与令牌见设置或用户数据目录 api.json。默认不对局域网开放。所有写入先持久化再通知界面；DELETE 任务为软删除。',
   },
@@ -241,7 +240,7 @@ export const openapi = {
     '/openapi.json': { get: operation('读取当前 OpenAPI 文档') },
     '/tasks': {
       get: {
-        ...operation('列出任务'),
+        ...operation('按手动顺序列出任务'),
         parameters: [
           {
             in: 'query',

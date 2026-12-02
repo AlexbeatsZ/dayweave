@@ -33,6 +33,9 @@ test('Material surfaces, icons and task editing fit 360–1440px without loading
     await page.getByRole('button', { name: '新建任务', exact: true }).click();
     const save = page.getByRole('button', { name: '添加任务', exact: true });
     await expect(save).toBeVisible();
+    await expect(page.getByLabel('任务优先级')).toHaveCount(0);
+    if (width === 390)
+      await page.screenshot({ path: '.local/preview/manual-order/task-editor-390.png' });
     await page.keyboard.press('Escape');
   }
   expect(remote).toEqual([]);

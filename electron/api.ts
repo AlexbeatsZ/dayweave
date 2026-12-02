@@ -331,7 +331,6 @@ export async function startApi(
           snapshot.state,
           view as View,
           url.searchParams.get('q') ?? '',
-          'date',
           ['today', 'upcoming'].includes(view)
             ? dateSchema.parse(url.searchParams.get('date') ?? dateKey())
             : dateKey(),

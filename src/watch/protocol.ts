@@ -131,7 +131,7 @@ export function watchView(state: AppState, now: number): WatchView {
           endAt: timer.plannedEndAt ?? null,
         }
       : null,
-    tasks: selectTasks(state, 'today', '', 'manual', today)
+    tasks: selectTasks(state, 'today', '', today)
       .filter((task) => !taskCompleted(task))
       .slice(0, TASK_LIMIT)
       .map((task) => ({ id: task.id, t: task.title.slice(0, 40), u: task.updatedAt })),

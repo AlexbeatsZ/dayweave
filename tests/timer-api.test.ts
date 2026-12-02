@@ -10,6 +10,7 @@ import { FileStore } from '../electron/storage';
 import { startApi } from '../electron/api';
 import { startTimer, toggleTimer } from '../src/timelog/domain';
 import { diffState } from '../src/state-delta';
+import { newTask, reorderTasks } from '../src/model';
 import { fromDocument, toDocument } from '../src/sync/document';
 
 test('time writes and AI import reject new overlap atomically, including paused timers', async () =>
@@ -938,4 +939,54 @@ test('loading a persisted expired countdown finishes at its stored deadline exac
       await restarted.flush();
     }
   });
+});
+
+test('headless task queries preserve manual order across dates, difficulty and legacy priority', async () => {
+  const state = stateWithActivities();
+  const first = newTask('Manual first', {
+    order: 10,
+    dates: { '2026-12-06': null },
+    difficulty: 'easy',
+    priority: 1,
+  });
+  const second = newTask('Manual second', {
+    order: 20,
+    dates: { '2026-12-03': null },
+    difficulty: 'hard',
+    priority: 3,
+  });
+  state.tasks = [second, first];
+  await apiFixture(async (service, request) => {
+    for (const view of ['all', 'upcoming', 'list:inbox']) {
+      const query = view === 'all' ? '&q=Manual' : '';
+      const result = await data(
+        await request('GET', `/tasks?view=${view}&date=2026-12-02${query}`),
+      );
+      assert.deepEqual(
+        result.items.map((row: any) => row.id),
+        [first.id, second.id],
+      );
+    }
+    assert.equal((await request('POST', '/tasks', { title: 'Obsolete', priority: 3 })).status, 400);
+    assert.equal((await request('PATCH', `/tasks/${first.id}`, { priority: 3 })).status, 400);
+    await service.mutate((current) =>
+      reorderTasks(current, [first.id, second.id], second.id, first.id),
+    );
+    const result = await data(await request('GET', '/tasks?view=upcoming&date=2026-12-02'));
+    assert.deepEqual(
+      result.items.map((row: any) => row.id),
+      [second.id, first.id],
+    );
+    const saved = (await new FileStore(service.storage.directory).load()).state;
+    assert.deepEqual(
+      saved.tasks.map((row) => row.priority),
+      [3, 1],
+    );
+    const spec = await (await request('GET', '/openapi.json')).json();
+    assert.equal(spec.components.schemas.Task.properties.priority.deprecated, true);
+    assert.equal(
+      spec.paths['/tasks'].post.requestBody.content['application/json'].schema.properties.priority,
+      undefined,
+    );
+  }, state);
 });

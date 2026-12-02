@@ -63,7 +63,6 @@ function WeekTask({
       >
         {task.title}
       </button>
-      {!!task.priority && <small>{['', '低', '中', '高'][task.priority]}优先级</small>}
     </article>
   );
 }
@@ -312,7 +311,6 @@ export function Arrangements({
       .sort(
         (a, b) =>
           Number(taskCompleted(a)) - Number(taskCompleted(b)) ||
-          (b.priority ?? 0) - (a.priority ?? 0) ||
           Number(b.pinned) - Number(a.pinned) ||
           a.order - b.order,
       );
@@ -443,16 +441,8 @@ export function Arrangements({
                           move={(source, target) => {
                             void store
                               .transact((state) => {
-                                const priority = state.tasks.find(
-                                  (row) => row.id === target,
-                                )?.priority;
                                 return reorderTasks(
-                                  {
-                                    ...state,
-                                    tasks: state.tasks.map((row) =>
-                                      row.id === source ? { ...row, priority } : row,
-                                    ),
-                                  },
+                                  state,
                                   tasksFor(day).map((row) => row.id),
                                   source,
                                   target,

@@ -114,3 +114,9 @@ AI Decision 交接：`Proposal.uptimer_changes` 的 `kind=link_task` 以 `target
 ### 源码验证与交付边界
 
 2026-11-06 `npm test` 完整 195 项、`npm run check` 和涉及文件的 Prettier/diff 检查通过。`tests/timer-api.test.ts` 新增 6 项实际 loopback HTTP + StateService/FileStore 隔离回归：有暂停片段的历史记录建立/改绑/解绑与多记录查重、缺失/删除/非法任务原子拒绝和历史引用兼容、并发 UI 编辑及双写围栏、运行/暂停计时完整快照不变性/持久化/已结束错误、预存 ID 创建+无子任务完成及真实完成时间、读取与写队列之间倒计时到期不能复活。另核验备份/导入、同步文档往返，完整套件涵盖 v1 引用迁移和原加密同步。到期竞争用例控制测试时钟，其余使用隔离样例，均不读写生产任务或计时。没有打包/生产安装/物理设备或新 UI 验收；AI Decision 的具体实现及联调由其原对话拥有。
+
+## 手动排序（2026-12-02，OpenAPI 2.10.0 源码）
+
+任务排序只保留手动 `order`，共享选择器不再接受日期/难度排序参数；`GET /tasks` 与客户端沿用相同顺序，含 upcoming，不再强制按日期排序。既有完成状态和置顶分组继续保留。CLI 通过现有 `PATCH /tasks/{id}` 的 `order` 写入手动顺序，不增加排序模式接口。
+
+`POST/PATCH /tasks` 不再接受 `priority`，严格校验返回 400。旧任务/重复模板中的可选 `priority` 仅用于读档、导入及同步兼容，OpenAPI 标记 deprecated；不参与展示、编辑、复制或排序。数据/配对格式不变。本次为源码与隔离验证，尚未构建、发布或安装。

@@ -78,18 +78,18 @@ test('finite dates expire without changing data; infinity and inbox have distinc
   );
   const before = structuredClone(state);
   assert.deepEqual(
-    selectTasks(state, 'all', '', 'manual', today).map((row) => row.title),
+    selectTasks(state, 'all', '', today).map((row) => row.title),
     ['复习生物化学', '长期'],
   );
   assert.deepEqual(
-    selectTasks(state, 'today', '', 'manual', today).map((row) => row.title),
+    selectTasks(state, 'today', '', today).map((row) => row.title),
     ['复习生物化学'],
   );
   assert.deepEqual(
     selectTasks(state, 'inbox').map((row) => row.title),
     ['待办'],
   );
-  assert.equal(selectTasks(state, 'all', '', 'manual', '2026-11-06').length, 1);
+  assert.equal(selectTasks(state, 'all', '', '2026-11-06').length, 1);
   assert.equal(selectTasks(state, 'all', '只在昨天').length, 1);
   assert.deepEqual(state, before);
   assert.throws(() =>
@@ -134,12 +134,10 @@ test('overview advances through eligible instances in numeric ID order, includin
   ];
   const snapshot = structuredClone(state);
   const visible = () =>
-    taskOverview(
-      selectTasks(state, 'all', '', 'date', today),
-      today,
-      repeatingTaskIds(state.tasks),
-    ).map((task) => task.id);
-  assert.deepEqual(visible(), ['another-0', 'series-2', 'independent-0']);
+    taskOverview(selectTasks(state, 'all', '', today), today, repeatingTaskIds(state.tasks)).map(
+      (task) => task.id,
+    );
+  assert.deepEqual(visible(), ['independent-0', 'series-2', 'another-0']);
   assert.deepEqual(state, snapshot);
   state.tasks.find((task) => task.id === 'series-1')!.dates[today] = null;
   assert.equal(visible().filter((id) => id.startsWith('series-'))[0], 'series-1');
@@ -148,7 +146,7 @@ test('overview advances through eligible instances in numeric ID order, includin
   state.tasks = toggleTask(state, 'series-2').tasks;
   assert.equal(visible().filter((id) => id.startsWith('series-'))[0], 'series-10');
   state.tasks = toggleTask(state, 'series-10').tasks;
-  assert.deepEqual(visible(), ['another-0', 'independent-0']);
+  assert.deepEqual(visible(), ['independent-0', 'another-0']);
   assert.equal(state.tasks.length, snapshot.tasks.length);
   assert.equal(state.repeatRules.length, 0);
 });

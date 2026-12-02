@@ -42,11 +42,11 @@ test('filters distinguish unscheduled tasks, today including overdue, the natura
   ];
   const s = { ...emptyState(), tasks };
   assert.deepEqual(
-    selectTasks(s, 'today', '', 'manual', '2026-10-19').map((t) => t.title),
+    selectTasks(s, 'today', '', '2026-10-19').map((t) => t.title),
     ['Today'],
   );
   assert.deepEqual(
-    selectTasks(s, 'upcoming', '', 'manual', '2026-10-19').map((t) => t.title),
+    selectTasks(s, 'upcoming', '', '2026-10-19').map((t) => t.title),
     ['Today', 'Later'],
   );
   assert.deepEqual(

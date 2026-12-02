@@ -462,7 +462,7 @@ test('task and event month/week modes stay independent and calendar publishing c
   await page.getByRole('tab', { name: '周视图', exact: true }).click();
   await page.locator('.arrangement-day-add').first().click();
   await page.getByLabel('新任务标题').fill('独立待办');
-  await page.getByLabel('任务优先级').selectOption('3');
+  await expect(page.getByLabel('任务优先级')).toHaveCount(0);
   await page.getByRole('button', { name: '添加任务', exact: true }).click();
   await expect(page.locator('.week-task')).toContainText('独立待办');
   await page.screenshot({ path: '.local/preview/arrangements/tasks-week-390.png' });
@@ -514,18 +514,18 @@ test('task and event month/week modes stay independent and calendar publishing c
   ]);
 });
 
-test('mouse week sorting moves task priority through the shared drag implementation', async ({
+test('mouse week sorting follows manual order regardless of legacy task priority', async ({
   page,
 }) => {
   const state = await seed(page);
-  const first = newTask('高优先级项目', {
+  const first = newTask('手动第一项', {
     dates: { [state.schedule.semesterStart]: null },
-    priority: 3,
+    priority: 1,
     order: 0,
   });
   const second = newTask('移动到前面', {
     dates: { [state.schedule.semesterStart]: null },
-    priority: 1,
+    priority: 3,
     order: 1,
   });
   await page.evaluate(
@@ -542,6 +542,8 @@ test('mouse week sorting moves task priority through the shared drag implementat
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.getByRole('button', { name: '切换到待办', exact: true }).click();
   await page.getByRole('tab', { name: '周视图', exact: true }).click();
+  await expect(page.locator('.week-task').first()).toContainText('手动第一项');
+  await expect(page.locator('.week-task small')).toHaveCount(0);
   const source = (await page
     .locator('.week-task')
     .filter({ hasText: '移动到前面' })
@@ -549,7 +551,7 @@ test('mouse week sorting moves task priority through the shared drag implementat
     .boundingBox())!;
   const target = (await page
     .locator('.week-task')
-    .filter({ hasText: '高优先级项目' })
+    .filter({ hasText: '手动第一项' })
     .boundingBox())!;
   await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
   await page.mouse.down();
@@ -557,5 +559,10 @@ test('mouse week sorting moves task priority through the shared drag implementat
   await page.mouse.up();
   await expect(page.locator('.week-task').first()).toContainText('移动到前面');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('dayweave.v1')!).tasks);
+  expect(saved.find((row: { id: string }) => row.id === first.id).priority).toBe(1);
   expect(saved.find((row: { id: string }) => row.id === second.id).priority).toBe(3);
+  await page.reload();
+  await page.getByRole('button', { name: '切换到待办', exact: true }).click();
+  await page.getByRole('tab', { name: '周视图', exact: true }).click();
+  await expect(page.locator('.week-task').first()).toContainText('移动到前面');
 });

@@ -108,7 +108,6 @@ export function MobileApp() {
     data,
     view === 'timetable' ? 'today' : view,
     '',
-    'manual',
     ['today', 'timetable'].includes(view) ? day : today,
   );
   const tasks = view === 'all' ? taskOverview(selectedTasks, today, repeating) : selectedTasks;

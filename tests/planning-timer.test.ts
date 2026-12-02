@@ -48,8 +48,8 @@ test('inbox follows planned date across lists; natural week includes Monday and 
   );
   assert.equal(state.tasks[1].listId, 'research');
   assert.deepEqual(
-    selectTasks(state, 'upcoming', '', 'date', '2026-10-23').map((t) => t.title),
-    ['周一', '研究无日期', '周日'],
+    selectTasks(state, 'upcoming', '', '2026-10-23').map((t) => t.title),
+    ['研究无日期', '周一', '周日'],
   );
   state.tasks[1].dates = {};
   assert.equal(selectTasks(state, 'inbox').length, 2);
@@ -245,7 +245,7 @@ test('dragging visible tasks changes their manual order while preserving filtere
   const before = structuredClone(state);
   const reordered = reorderTasks(state, ['a', 'b', 'c'], 'a', 'c');
   assert.deepEqual(
-    selectTasks(reordered, 'tag:当前', '', 'manual').map((task) => task.id),
+    selectTasks(reordered, 'tag:当前', '').map((task) => task.id),
     ['b', 'c', 'a'],
   );
   assert.deepEqual(
@@ -260,12 +260,12 @@ test('dragging visible tasks changes their manual order while preserving filtere
   assert.deepEqual(state, before);
   const restored = applyDelta(state, diffState(state, reordered));
   assert.deepEqual(
-    selectTasks(restored, 'tag:当前', '', 'manual').map((task) => task.id),
+    selectTasks(restored, 'tag:当前', '').map((task) => task.id),
     ['b', 'c', 'a'],
   );
   const movedBack = reorderTasks(restored, ['b', 'c', 'a'], 'a', 'b');
   assert.deepEqual(
-    selectTasks(movedBack, 'tag:当前', '', 'manual').map((task) => task.id),
+    selectTasks(movedBack, 'tag:当前', '').map((task) => task.id),
     ['a', 'b', 'c'],
   );
 });
@@ -285,11 +285,11 @@ test('completed and deleted rows cannot become reorder targets or displace the c
   assert.equal(reorderTasks(state, ids, 'deleted', 'b'), state);
   const reordered = reorderTasks(state, ids, 'a', 'b');
   assert.deepEqual(
-    selectTasks(reordered, 'today', '', 'manual', '2026-10-23').map((task) => task.id),
+    selectTasks(reordered, 'today', '', '2026-10-23').map((task) => task.id),
     ['b', 'a', 'done'],
   );
   assert.deepEqual(
-    selectTasks(reordered, 'all', '', 'manual', '2026-10-23').map((task) => task.id),
+    selectTasks(reordered, 'all', '', '2026-10-23').map((task) => task.id),
     ['b', 'a'],
   );
   assert.equal(reordered.tasks.find((task) => task.id === 'done')!.completedAt, completedAt);

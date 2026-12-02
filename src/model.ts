@@ -107,7 +107,8 @@ export const taskSchema = z
     estimatedMinutes: z.number().finite().nonnegative().nullable().optional(),
     actualMinutes: z.number().finite().nonnegative().nullable().optional(),
     difficulty: z.enum(['easy', 'medium', 'hard']).default('easy'),
-    priority: z.number().int().min(0).max(3).optional(),
+    // Kept only to read and exchange existing profiles with older clients.
+    priority: z.number().int().min(0).max(3).optional().meta({ deprecated: true }),
     listId: idSchema,
     dates: datesSchema,
     tags: z.array(z.string().trim().min(1).max(40)).max(30),
@@ -367,7 +368,6 @@ export type View =
   | `tag:${string}`;
 export const difficultyLabels = { easy: '简单', medium: '中等', hard: '困难' } as const;
 export type TaskDifficulty = keyof typeof difficultyLabels;
-const difficultyRank = { easy: 0, medium: 1, hard: 2 } as const;
 export const colors = ['#326559', '#5274a3', '#ad6a48', '#9671a5', '#b18a32', '#bb6475'];
 export const uid = () => globalThis.crypto.randomUUID();
 export const now = () => new Date().toISOString();
@@ -576,7 +576,6 @@ export function copyTask(task: Task): Task {
     listId: task.listId,
     tags: [...task.tags],
     difficulty: task.difficulty,
-    priority: task.priority,
     estimatedMinutes: task.estimatedMinutes,
     actualMinutes: null,
     pinned: task.pinned,
@@ -614,13 +613,7 @@ export function normalizeTaskChanges(next: AppState, previous: AppState): AppSta
     tasks: next.tasks.map((row) => normalizeTask(row, old.get(row.id), now(), true)),
   };
 }
-export function selectTasks(
-  state: AppState,
-  view: View,
-  query = '',
-  sort: 'manual' | 'date' | 'difficulty' = 'manual',
-  today = dateKey(),
-): Task[] {
+export function selectTasks(state: AppState, view: View, query = '', today = dateKey()): Task[] {
   const search = query.trim().toLocaleLowerCase();
   return state.tasks
     .filter((t) => {
@@ -652,13 +645,6 @@ export function selectTasks(
       const complete = Number(taskCompleted(a)) - Number(taskCompleted(b));
       if (complete) return complete;
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-      if (sort === 'date' || view === 'upcoming')
-        return (
-          (finiteTaskDates(a)[0] ?? '9999').localeCompare(finiteTaskDates(b)[0] ?? '9999') ||
-          a.order - b.order
-        );
-      if (sort === 'difficulty')
-        return difficultyRank[b.difficulty] - difficultyRank[a.difficulty] || a.order - b.order;
       return a.order - b.order;
     });
 }

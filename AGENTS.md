@@ -6,6 +6,8 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 
 # Current State
 
+- 2026-12-02 排序纠正（源码）：任务只保留手动排序；编辑器优先级、周视图优先级标签/排序/拖动赋值及共享日期/难度排序参数已删除，AI 查询同序。旧 priority 仅兼容读档/同步，任务 POST/PATCH 不再接受；OpenAPI 2.10.0。完成状态与置顶分组沿用。266项Node及3项相关浏览器流程通过；完整类型检查受既有手表JS声明缺失TS7016阻挡，排除该旧测试后前端/Electron类型通过。仍处于 Material 预览分支，未构建、发版或安装。
+
 - 2026-11-26 手表0.2.3/code5已装S4并发布watch-v0.2.3：新增GB保持清醒本机纯振动桥，复用原页面与圆形图标，3次long/去重/过期/取消；11项协议测试通过。须配合GB2026.11.22/code277，GB最终正式设置动作已收到ready与三次本机振动API后的executed，实际振感待用户确认；0.2.2已撤为草稿。桌面/手机Dayweave与中心未更新。
 
 - 2026-11-26 Material 3 Expressive 前端试验分支 `codex/material-3-expressive`（基于 0.5.20）：共享前端采用 Google HCT 语义色、本地 Roboto Flex/Material Symbols、M3 容器/导航/编辑面板、Expressive 弹簧与七形状加载组件。用户审阅后要求任务列表固定手动拖动排序，日期/难度排序选项和整个排序控件已删除。`npm run dev:web` + `npm run preview:material` 可重现隔离示例；16 张浅/深色桌面/手机预览位于 Mac `.local/preview/material-expressive/`。用户明确要求先预览再构建，当前仅源码/开发预览，未构建、发版或安装，线上版本不变。视觉依据和边界见 `docs/design/material-expressive.md`。

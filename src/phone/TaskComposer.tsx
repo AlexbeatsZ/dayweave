@@ -89,7 +89,6 @@ export function TaskComposer({
   );
   const [actualMinutes, setActualMinutes] = useState(task?.actualMinutes?.toString() ?? '');
   const [difficulty, setDifficulty] = useState<TaskDifficulty>(task?.difficulty ?? 'easy');
-  const [priority, setPriority] = useState(task?.priority ?? 0);
   const recordedMinutes = task ? recordedTaskMinutes(data, task.id) : 0;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -109,7 +108,6 @@ export function TaskComposer({
         estimatedMinutes: estimatedMinutes.trim() === '' ? null : Number(estimatedMinutes),
         actualMinutes: actualMinutes.trim() === '' ? null : Number(actualMinutes),
         difficulty,
-        priority,
         tags: [
           ...new Set([
             ...tags,
@@ -202,7 +200,6 @@ export function TaskComposer({
                     ...item,
                     dates,
                     difficulty,
-                    priority,
                     title: created.title,
                     notes: created.notes,
                     estimatedMinutes: created.estimatedMinutes,
@@ -217,17 +214,7 @@ export function TaskComposer({
           };
           if (seriesScope) {
             const patch = Object.fromEntries(
-              (
-                [
-                  'title',
-                  'notes',
-                  'estimatedMinutes',
-                  'difficulty',
-                  'priority',
-                  'listId',
-                  'tags',
-                ] as const
-              )
+              (['title', 'notes', 'estimatedMinutes', 'difficulty', 'listId', 'tags'] as const)
                 .filter((key) => JSON.stringify(created[key]) !== JSON.stringify(task[key]))
                 .map((key) => [key, created[key]]),
             );
@@ -480,19 +467,6 @@ export function TaskComposer({
           </button>
         )}
         <div className="phone-form-options">
-          <label>
-            <span className="phone-form-option-name">优先级</span>
-            <select
-              aria-label="任务优先级"
-              value={priority}
-              onChange={(event) => setPriority(Number(event.target.value))}
-            >
-              <option value={0}>无</option>
-              <option value={1}>低</option>
-              <option value={2}>中</option>
-              <option value={3}>高</option>
-            </select>
-          </label>
           {rule?.enabled && (
             <label>
               <Repeat2 size={17} />
@@ -571,7 +545,7 @@ export function TaskComposer({
                   setSeriesConfirmed(false);
                 }}
               />
-              应用本次更改的标题、备注、清单、标签、难度、优先级与预计用时到关联系列
+              应用本次更改的标题、备注、清单、标签、难度与预计用时到关联系列
             </label>
             {seriesScope && (
               <label>
