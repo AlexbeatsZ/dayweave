@@ -119,6 +119,8 @@ export function toDocument(state: AppState): SyncDocument {
     taskTagColors: state.tagColors.tasks,
     recordTagColors: state.tagColors.records,
     timeZone: state.settings.timeZone,
+    ...(state.settings.colorSource ? { colorSource: state.settings.colorSource } : {}),
+    ...(state.settings.themeColor ? { themeColor: state.settings.themeColor } : {}),
     ...(state.settings.calendarFeeds ? { calendarFeeds: state.settings.calendarFeeds } : {}),
     ...(state.settings.dayStartsAt ? { dayStartsAt: state.settings.dayStartsAt } : {}),
     timerPresets: state.timelog.settings.timerPresets ?? [5, 30, 45, 60],

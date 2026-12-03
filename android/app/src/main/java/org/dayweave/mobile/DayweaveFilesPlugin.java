@@ -407,6 +407,39 @@ public class DayweaveFilesPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void systemPalette(PluginCall call) {
+        JSObject result = new JSObject().put("source", "unavailable");
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            var resources = getContext().getResources();
+            int seed = resources.getIdentifier("system_accent1_600", "color", "android");
+            if (seed != 0) {
+                result.put("source", "android").put("seed", colorHex(resources.getColor(seed, getContext().getTheme())));
+                // Android 14+ exposes complete, vendor-selected Material color roles.
+                // Android 12/13 use the system accent to generate the missing roles in the shared renderer.
+                String[] roles = {"primary", "onPrimary", "primaryContainer", "onPrimaryContainer",
+                    "secondary", "onSecondary", "secondaryContainer", "onSecondaryContainer",
+                    "tertiary", "onTertiary", "tertiaryContainer", "onTertiaryContainer",
+                    "surface", "onSurface", "onSurfaceVariant", "surfaceDim", "surfaceBright",
+                    "surfaceContainerLowest", "surfaceContainerLow", "surfaceContainer", "surfaceContainerHigh",
+                    "surfaceContainerHighest", "outline", "outlineVariant", "error", "onError",
+                    "errorContainer", "onErrorContainer", "inverseSurface", "inverseOnSurface", "inversePrimary", "scrim"};
+                for (String mode : new String[]{"light", "dark"}) {
+                    JSObject palette = new JSObject();
+                    for (String role : roles) {
+                        String name = "system_" + role.replaceAll("([A-Z])", "_$1").toLowerCase(java.util.Locale.ROOT) + "_" + mode;
+                        int id = resources.getIdentifier(name, "color", "android");
+                        if (id != 0) palette.put(role, colorHex(resources.getColor(id, getContext().getTheme())));
+                    }
+                    result.put(mode, palette);
+                }
+            }
+        }
+        call.resolve(result);
+    }
+
+    private static String colorHex(int color) { return String.format(java.util.Locale.ROOT, "#%06x", color & 0xffffff); }
+
+    @PluginMethod
     public void appearance(PluginCall call) {
         boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", false));
         getActivity().runOnUiThread(() -> {
@@ -414,7 +447,11 @@ public class DayweaveFilesPlugin extends Plugin {
             var controller = WindowCompat.getInsetsController(window, window.getDecorView());
             controller.setAppearanceLightStatusBars(!dark);
             controller.setAppearanceLightNavigationBars(!dark);
-            getBridge().getWebView().setBackgroundColor(Color.parseColor(dark ? "#181818" : "#f2f2f2"));
+            String surface = call.getString("surface", dark ? "#111318" : "#f9f9ff");
+            int background = Color.parseColor(surface.matches("#[0-9a-fA-F]{6}") ? surface : dark ? "#111318" : "#f9f9ff");
+            getBridge().getWebView().setBackgroundColor(background);
+            window.setStatusBarColor(background);
+            window.setNavigationBarColor(background);
             call.resolve();
         });
     }

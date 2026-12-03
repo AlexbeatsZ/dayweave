@@ -390,21 +390,19 @@
   margin-bottom: 22px;
 }
 .timelog-module .goal-group {
-  background: var(--surface);
-  border-radius: 16px;
-  padding: 10px;
-  margin-bottom: 16px;
+  padding: 0;
+  margin: 0 0 32px;
 }
 .timelog-module .goal-group > header {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 38px;
+  min-height: 40px;
   color: var(--muted);
-  padding: 0 6px 6px;
+  padding: 0 4px 12px;
 }
 .timelog-module .goal-group > header h2 {
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
   flex: 1;
 }
@@ -416,15 +414,17 @@
 }
 .timelog-module .goal-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 .timelog-module .goal-experience-text,
 .timelog-module .goal-description {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  margin: 10px 0 0;
+  margin: 0;
   color: var(--text);
+  font-size: 14px;
+  line-height: 22px;
 }
 .timelog-module .goal-description {
   display: -webkit-box;
@@ -452,9 +452,9 @@
 .timelog-module .goal-card-main {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 12px;
+  padding: 20px;
   align-items: stretch;
   text-align: left;
 }
@@ -462,9 +462,10 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 14px;
-  padding-right: 22px;
-  line-height: 1.4;
+  font-size: 18px;
+  font-weight: 500;
+  padding-right: 32px;
+  line-height: 26px;
 }
 .timelog-module .goal-card h3 > svg {
   color: var(--activity-color);
@@ -475,8 +476,8 @@
 .timelog-module .goal-match {
   margin: -4px 0 0;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
 .timelog-module .goal-card-status {
@@ -484,7 +485,8 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--muted);
 }
 .timelog-module .goal-card-status strong {
@@ -500,8 +502,8 @@
   white-space: pre-wrap;
   margin-top: -4px;
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
 .timelog-module .behavior-counters {
@@ -613,14 +615,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
   color: var(--muted);
   cursor: pointer;
 }
 .timelog-module .goal-menu > div {
   position: absolute;
-  top: 26px;
+  top: 44px;
   right: 0;
   padding: 6px;
   z-index: 6;
@@ -767,33 +770,6 @@
   border-radius: 50%;
   margin-right: 9px;
 }
-.timelog-module dialog {
-  width: min(620px, calc(100% - 36px));
-  max-height: calc(100dvh - 50px);
-  padding: 0;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  border-radius: 12px;
-  box-shadow: 0 15px 70px #0003;
-}
-.timelog-module dialog::backdrop {
-  background: var(--backdrop);
-}
-.timelog-module dialog.wide-dialog {
-  width: min(740px, calc(100% - 36px));
-}
-.timelog-module .dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  padding: 20px 24px;
-  border-bottom: 1px solid var(--line);
-}
-.timelog-module .dialog-header h2 {
-  font-size: 17px;
-}
 .timelog-module .editor {
   padding: 23px 24px;
   display: grid;
@@ -816,15 +792,6 @@
   display: grid;
   gap: 8px;
   font-size: 12px;
-}
-.timelog-module .dialog-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  border-top: 1px solid var(--line);
-  margin-top: 5px;
-  padding-top: 19px;
 }
 .timelog-module .confirm-body {
   padding: 24px;
@@ -1073,18 +1040,6 @@
   .timelog-module .bar-chart small {
     font-size: 8px;
   }
-  .timelog-module dialog,
-  .timelog-module dialog.wide-dialog {
-    width: calc(100% - 22px);
-    max-height: calc(100dvh - 30px);
-    border-radius: 11px;
-  }
-  .timelog-module .dialog-header {
-    padding: 16px 18px;
-  }
-  .timelog-module .editor {
-    padding: 19px 18px;
-  }
   .timelog-module .form-columns {
     grid-template-columns: 1fr;
     gap: 15px;
@@ -1155,8 +1110,8 @@
 .timelog-module .goal-check {
   position: absolute;
   /* 16px drawn circle centred on the 18px icon slot, matching the stopwatch's body. */
-  top: 14px;
-  left: 13px;
+  top: 22px;
+  left: 21px;
   display: grid;
   place-items: center;
   width: 16px;

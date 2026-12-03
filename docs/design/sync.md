@@ -1,3 +1,7 @@
+## 2026-12-02 配色偏好
+
+preferences 新增可选 colorSource（default/custom/system）和 themeColor（#RRGGBB），不带默认值；旧数据仍为默认蓝。只同步来源与自定义种子，系统色板按各设备解析；原 theme 明暗偏好继续本机。需先升级中心与所有配对客户端后使用新字段及 experience 目标。JSON2/协议3 不变。
+
 ## 2026-11-16 原生管理接口
 
 本机认证 REST 覆盖 SyncBridge 的 status/discover/pair/now/disconnect/ensureTasks/setEndpoint/enableHub/invite/revoke/resolve 以及 calendarAccounts，统一进入 OpenAPI。各端点调用原对象方法和配置写入，完整路径与参数见 api.md。

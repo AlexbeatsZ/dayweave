@@ -46,7 +46,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={`${drawer ? 'phone-drawer' : sheet ? 'phone-sheet' : wide ? 'wide-dialog' : ''} ${className}`.trim()}
+      className={`app-dialog ${drawer ? 'phone-drawer' : sheet ? 'phone-sheet' : wide ? 'wide-dialog' : ''} ${className}`.trim()}
       aria-label={title}
       onCancel={(event) => {
         event.preventDefault();

@@ -80,6 +80,7 @@ export const listInputSchema = listSchema
   .strict();
 export const settingsPatchSchema = stateFields.shape.settings
   .omit({ focusMinutes: true, breakMinutes: true })
+  .extend({ timeZone: stateFields.shape.settings.shape.timeZone.removeDefault() })
   .partial()
   .strict();
 
@@ -152,7 +153,7 @@ export const openapi = {
   openapi: '3.0.3',
   info: {
     title: 'Dayweave AI API',
-    version: '2.11.0',
+    version: '2.12.0',
     description:
       '时织 Windows/macOS 本机接口。应用运行时可用；实际地址与令牌见设置或用户数据目录 api.json。默认不对局域网开放。所有写入先持久化再通知界面；DELETE 任务为软删除。',
   },
@@ -349,7 +350,7 @@ export const openapi = {
     '/settings': {
       get: operation('读取偏好'),
       patch: operation(
-        '更新外观、日程偏好与 ICS 日历订阅（calendarFeeds 整体替换）',
+        '更新外观（theme 明暗、colorSource default/custom/system、themeColor #RRGGBB）、日程偏好与 ICS 日历订阅（calendarFeeds 整体替换）',
         settingsPatchSchema,
       ),
     },

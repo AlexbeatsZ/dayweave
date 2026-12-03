@@ -1251,26 +1251,6 @@
   .phone-shell .timetable-view .next-class h2 {
     font-size: 20px;
   }
-  .timelog-module dialog {
-    margin: auto 0 0;
-    width: 100%;
-    max-width: 100%;
-    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 20px);
-    border-radius: 24px 24px 0 0;
-    padding: 0 18px max(16px, env(safe-area-inset-bottom, 0px));
-    overflow: auto;
-  }
-  .timelog-module .dialog-header {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--bg);
-    padding: 16px 0;
-    margin-bottom: 8px;
-  }
-  .timelog-module .dialog-header h2 {
-    font-size: 18px;
-  }
   .timelog-module .editor input,
   .timelog-module .editor select,
   .timelog-module .editor textarea {
@@ -1284,12 +1264,6 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 9px;
-  }
-  .timelog-module .editor .form-columns label {
-    padding: 10px;
-    background: var(--input);
-    border-radius: 14px;
-    font-size: 11px;
   }
   .timelog-module .editor input[type='datetime-local'] {
     font-size: 11px;
@@ -1349,21 +1323,6 @@
   }
   .phone-activity-chips {
     margin: 14px 0 6px;
-  }
-  .timelog-module .dialog-actions {
-    position: sticky;
-    bottom: calc(-1 * max(16px, env(safe-area-inset-bottom, 0px)));
-    padding: 14px 0 max(16px, env(safe-area-inset-bottom, 0px));
-    background: var(--bg);
-    margin-top: 10px;
-    display: flex;
-    gap: 10px;
-    z-index: 2;
-  }
-  .timelog-module .dialog-actions button {
-    min-height: 46px;
-    border-radius: 14px;
-    flex: 1;
   }
 }
 @media (max-width: 350px) {

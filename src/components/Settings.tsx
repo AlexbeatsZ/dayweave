@@ -15,6 +15,7 @@ import {
 import { type AppState } from '../model';
 import { store, useStore } from '../store';
 import { Modal } from './Modal';
+import { ColorThemeSettings } from './ColorThemeSettings';
 import { SyncSettings } from './SyncSettings';
 import { ApiSettings } from './ApiSettings';
 import { ScheduleSettings } from './ScheduleSettings';
@@ -92,6 +93,12 @@ export function Settings({
                   </button>
                 ))}
               </div>
+              <ColorThemeSettings
+                settings={settings}
+                update={(patch) =>
+                  store.transact((s) => ({ ...s, settings: { ...s.settings, ...patch } }))
+                }
+              />
             </section>
             <section className="settings-section">
               <h3>时间</h3>

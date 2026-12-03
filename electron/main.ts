@@ -8,6 +8,7 @@ import {
   Tray,
   nativeImage,
   shell,
+  systemPreferences,
 } from 'electron';
 import { readFile, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -249,11 +250,30 @@ else {
       trusted(event);
       return service.patch(delta);
     });
-    ipcMain.handle('theme:set', (event, theme: unknown) => {
+    ipcMain.handle('theme:palette', (event) => {
+      trusted(event);
+      if (process.platform !== 'darwin' && process.platform !== 'win32')
+        return { source: 'unavailable' };
+      try {
+        return { source: 'accent', seed: `#${systemPreferences.getAccentColor().slice(0, 6)}` };
+      } catch {
+        return { source: 'unavailable' };
+      }
+    });
+    systemPreferences.on('accent-color-changed', () =>
+      window?.webContents.send('theme:palette-changed'),
+    );
+    ipcMain.handle('theme:set', (event, theme: unknown, surface: unknown) => {
       trusted(event);
       if (theme === 'light' || theme === 'dark' || theme === 'system') {
         nativeTheme.themeSource = theme;
-        window?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#181818' : '#f2f2f2');
+        window?.setBackgroundColor(
+          typeof surface === 'string' && /^#[0-9a-f]{6}$/i.test(surface)
+            ? surface
+            : nativeTheme.shouldUseDarkColors
+              ? '#111318'
+              : '#f9f9ff',
+        );
       }
     });
     ipcMain.handle('api:info', (event) => {

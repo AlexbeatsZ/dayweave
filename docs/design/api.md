@@ -1,3 +1,7 @@
+## 2026-12-02 OpenAPI 2.12.0 主题配色
+
+GET/PATCH /settings 增加 colorSource=default|custom|system、themeColor=#RRGGBB。省略不修改；theme 仍为 light|dark|system 的独立明暗偏好。自定义通过共享 HCT 角色生成，系统来源由客户端本机解析，Server/CLI 只保存选择。PATCH 不再补入默认 timeZone。通用 CLI 示例：`node scripts/api.mjs --body-file /tmp/.agents/theme.json PATCH /settings`；正文为 `{ "colorSource": "custom", "themeColor": "#6750a4" }`，同一 If-Match/落盘规则适用。
+
 ## 2026-11-21 原始自动记录输入状态
 
 OpenAPI 2.6.0 在 /usage/query 的响应声明可选 inputState（active/idle/unknown）和 foregroundOnly。旧数据字段缺省可读，CLI 复用该 JSON 接口。仅前台观察可查询，常规时长统计沿用原闲置阈值。

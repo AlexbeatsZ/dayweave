@@ -24,7 +24,8 @@ export interface NativeFiles {
     name: string;
     mime?: string;
   }): Promise<{ saved: boolean }>;
-  appearance(options: { dark: boolean }): Promise<void>;
+  appearance(options: { dark: boolean; surface?: string }): Promise<void>;
+  systemPalette(): Promise<import('./material/palette').SystemPalette>;
   pinWidget(): Promise<{ supported: boolean; requested: boolean }>;
   discoverSync(): Promise<{ peers: import('./sync/types').Peer[] }>;
   postSync(options: {

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Dayweave AI API",
-    "version": "2.11.0",
+    "version": "2.12.0",
     "description": "时织 Windows/macOS 本机接口。应用运行时可用；实际地址与令牌见设置或用户数据目录 api.json。默认不对局域网开放。所有写入先持久化再通知界面；DELETE 任务为软删除。"
   },
   "servers": [
@@ -1416,6 +1416,8 @@
             "type": "object",
             "properties": {
               "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+              "colorSource": { "type": "string", "enum": ["default", "custom", "system"] },
+              "themeColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
               "timeZone": { "default": "Asia/Shanghai", "type": "string", "maxLength": 100 },
               "dayStartsAt": { "type": "string", "pattern": "^0[0-6]:[0-5]\\d$" },
               "focusMinutes": { "type": "integer", "minimum": 1, "maximum": 180 },
@@ -5543,7 +5545,7 @@
         }
       },
       "patch": {
-        "summary": "更新外观、日程偏好与 ICS 日历订阅（calendarFeeds 整体替换）",
+        "summary": "更新外观（theme 明暗、colorSource default/custom/system、themeColor #RRGGBB）、日程偏好与 ICS 日历订阅（calendarFeeds 整体替换）",
         "requestBody": {
           "required": true,
           "content": {
@@ -5552,7 +5554,9 @@
                 "type": "object",
                 "properties": {
                   "theme": { "type": "string", "enum": ["light", "dark", "system"] },
-                  "timeZone": { "default": "Asia/Shanghai", "type": "string", "maxLength": 100 },
+                  "colorSource": { "type": "string", "enum": ["default", "custom", "system"] },
+                  "themeColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                  "timeZone": { "type": "string", "maxLength": 100 },
                   "dayStartsAt": { "type": "string", "pattern": "^0[0-6]:[0-5]\\d$" },
                   "showCompleted": { "type": "boolean" },
                   "calendarFeeds": {
@@ -6887,6 +6891,8 @@
                     "type": "object",
                     "properties": {
                       "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+                      "colorSource": { "type": "string", "enum": ["default", "custom", "system"] },
+                      "themeColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
                       "timeZone": {
                         "default": "Asia/Shanghai",
                         "type": "string",

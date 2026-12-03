@@ -252,6 +252,12 @@ export const stateFields = z
     settings: z
       .object({
         theme: z.enum(['light', 'dark', 'system']),
+        /** Missing preserves the original blue theme; system colors are resolved per device. */
+        colorSource: z.enum(['default', 'custom', 'system']).optional(),
+        themeColor: z
+          .string()
+          .regex(/^#[0-9a-fA-F]{6}$/)
+          .optional(),
         timeZone: zoneSchema.default('Asia/Shanghai'),
         /** Absent means midnight; omitted rather than defaulted so older peers keep syncing. */
         dayStartsAt: z

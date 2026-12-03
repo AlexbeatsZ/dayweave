@@ -29,7 +29,8 @@ contextBridge.exposeInMainWorld('clearlist', {
   pickText: () => ipcRenderer.invoke('text:pick'),
   importFudan: () => ipcRenderer.invoke('fudan:import'),
   exportText: (name, data) => ipcRenderer.invoke('text:export', name, data),
-  setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
+  setTheme: (theme, surface) => ipcRenderer.invoke('theme:set', theme, surface),
+  systemPalette: () => ipcRenderer.invoke('theme:palette'),
   patch: (delta) => ipcRenderer.invoke('store:patch', delta),
   onState: (callback) => ipcRenderer.on('store:changed', (_event, snapshot) => callback(snapshot)),
   apiInfo: () => ipcRenderer.invoke('api:info'),
@@ -41,3 +42,6 @@ contextBridge.exposeInMainWorld('clearlist', {
   readyToClose: (success) => ipcRenderer.send('window:ready-close', success),
 });
 ipcRenderer.on('app:open-settings', () => window.dispatchEvent(new Event('clearlist:settings')));
+ipcRenderer.on('theme:palette-changed', () =>
+  window.dispatchEvent(new Event('dayweave:system-palette')),
+);

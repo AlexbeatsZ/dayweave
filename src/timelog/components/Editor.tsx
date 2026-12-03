@@ -255,7 +255,7 @@ export function Editor({
     (row) => activeActivity(row) || row.id === record?.activityId,
   );
   return (
-    <Dialog title={title} close={close}>
+    <Dialog title={title} close={close} className="editor-dialog">
       <form className={`editor ${target.kind === 'record' ? 'record-editor' : ''}`} onSubmit={save}>
         {target.kind === 'record' && (
           <>

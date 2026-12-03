@@ -151,7 +151,6 @@ node 'C:\staging\Dayweave-Server\stage-update.mjs' `
 
 独立 tag `server-v0.2.8`，Release 指定 `--latest=false`，使用 JSON 版本 2 与业务同步协议 3，日历账号入口配套客户端 0.5.11。服务端后续升级独立递增 server/package.json；纯服务器变更不重建 APK/EXE/DMG，领域结构变化则按兼容性要求同批升级客户端。历史生产接管证据见上；副本/生产性能、整机重启及资源收益按各自证据单独记录。
 
-
 ## Storage lifecycle (Server 0.2.18)
 
 `node admin.mjs --config CONFIG storage` reports formal, history, recovery and upgrade bytes/health. `backup` and `cleanup` default to dry-run; append `--apply` to execute. `backup-list` lists snapshots; `restore ID --destination NEW_DIR` verifies and restores only to a new directory. HTTP: GET `/api/v1/server/storage`; POST same path with `{action:"backup"|"cleanup",dryRun:true|false}` behind existing loopback/auth guards. Existing API token, identity, paired keys and formal data are preserved.

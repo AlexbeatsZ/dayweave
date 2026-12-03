@@ -1,50 +1,8 @@
 import { writeFile } from 'node:fs/promises';
-import { argbFromHex, Hct, hexFromArgb, SchemeTonalSpot } from '@material/material-color-utilities';
+import { createPalette } from '../src/material/palette';
 import { springToLinear } from '@kyralabs/m3e-motion';
 
-// Google's HCT palettes and semantic roles, rather than hand-picked light/dark colors.
-// https://github.com/material-foundation/material-color-utilities
-const roles = [
-  'primary',
-  'onPrimary',
-  'primaryContainer',
-  'onPrimaryContainer',
-  'secondary',
-  'onSecondary',
-  'secondaryContainer',
-  'onSecondaryContainer',
-  'tertiary',
-  'onTertiary',
-  'tertiaryContainer',
-  'onTertiaryContainer',
-  'surface',
-  'onSurface',
-  'onSurfaceVariant',
-  'surfaceDim',
-  'surfaceBright',
-  'surfaceContainerLowest',
-  'surfaceContainerLow',
-  'surfaceContainer',
-  'surfaceContainerHigh',
-  'surfaceContainerHighest',
-  'outline',
-  'outlineVariant',
-  'error',
-  'onError',
-  'errorContainer',
-  'onErrorContainer',
-  'inverseSurface',
-  'inverseOnSurface',
-  'inversePrimary',
-  'scrim',
-] as const;
-const source = Hct.fromInt(argbFromHex('#3f5f90'));
-const schemes = Object.fromEntries(
-  ['light', 'dark'].map((mode) => {
-    const scheme = new SchemeTonalSpot(source, mode === 'dark', 0);
-    return [mode, Object.fromEntries(roles.map((role) => [role, hexFromArgb(scheme[role])]))];
-  }),
-);
+const schemes = createPalette();
 const kebab = (value: string) => value.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 // MotionSchemeKeyTokens.kt: expressive fast spatial / fast effects.
 // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/MotionSchemeKeyTokens.kt

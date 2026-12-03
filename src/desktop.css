@@ -345,12 +345,18 @@
   }
   .desktop-shell .goal-groups {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 1080px;
+    margin-inline: auto;
+    gap: 32px;
     align-items: start;
   }
   .desktop-shell .timelog-module .goal-group {
     margin: 0;
+  }
+  .desktop-shell .timelog-module .goal-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    align-items: start;
   }
   .desktop-shell .goal-groups > .section-note,
   .desktop-shell .goal-groups > .empty-state {

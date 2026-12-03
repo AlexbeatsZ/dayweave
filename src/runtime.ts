@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { useStore } from './store';
-import { applyTheme } from './theme';
+import { applyTheme, refreshSystemPalette } from './theme';
 import { store } from './store';
 import { finishDueTimer } from './timelog/domain';
 
@@ -33,11 +33,23 @@ export function useApplicationTheme() {
   useEffect(() => {
     if (!loaded) return;
     const media = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => applyTheme(data.settings.theme);
+    const apply = () => applyTheme(data.settings.theme, data.settings);
     apply();
+    void refreshSystemPalette();
     media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, [data.settings.theme, loaded]);
+    const refresh = () => {
+      if (!document.hidden) void refreshSystemPalette();
+    };
+    window.addEventListener('focus', refresh);
+    window.addEventListener('dayweave:system-palette', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      media.removeEventListener('change', apply);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('dayweave:system-palette', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [data.settings.theme, data.settings.colorSource, data.settings.themeColor, loaded]);
 }
 
 export function useCountdownCompletion() {

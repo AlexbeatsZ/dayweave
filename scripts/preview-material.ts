@@ -69,18 +69,28 @@ try {
     await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: '完成', exact: true }).click();
     await capture('phone-goals-completed');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole('button', { name: '设置与同步', exact: true }).click();
+    await page.getByRole('button', { name: '自定义', exact: true }).click();
+    await page.getByRole('button', { name: '主题色 #006a67', exact: true }).click();
+    await capture('desktop-custom-colors');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await capture('phone-custom-colors');
+    await page.getByRole('button', { name: '关闭设置', exact: true }).click();
+    await page.getByRole('tab', { name: '进行', exact: true }).click();
+    await capture('phone-custom-goals');
     await context.close();
   }
   if (errors.length) throw new Error(errors.join('\n'));
   await writeFile(
     new URL('result.json', output),
     JSON.stringify(
-      { date: '2026-12-02', source: 'synthetic isolated browser profile', screenshots: 26, errors },
+      { date: '2026-12-02', source: 'synthetic isolated browser profile', screenshots: 32, errors },
       null,
       2,
     ),
   );
-  console.log(`Saved 26 isolated previews to ${output.pathname}`);
+  console.log(`Saved 32 isolated previews to ${output.pathname}`);
 } finally {
   await browser.close();
 }

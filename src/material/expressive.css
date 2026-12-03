@@ -52,6 +52,7 @@ body {
 :root .timelog-module {
   font-family: var(--app-font);
   --surface: var(--bg);
+  background: transparent;
 }
 :root .material-expressive {
   font-family: var(--app-font);
@@ -442,14 +443,7 @@ body {
 :root
   .material-expressive
   .timelog-module
-  :is(
-    .record-card,
-    .goal-card,
-    .activity-group,
-    .timer-focus-card,
-    .timer-context-card,
-    .goal-group
-  ) {
+  :is(.record-card, .goal-card, .activity-group, .timer-focus-card, .timer-context-card) {
   border: 0;
   border-radius: 24px;
   background: var(--md-sys-color-surface-container-low);
@@ -459,18 +453,17 @@ body {
   padding: 20px;
 }
 :root .material-expressive .timelog-module .goal-card {
-  border: 1px solid var(--line);
+  border: 0;
+  border-radius: 16px;
 }
-:root .material-expressive .timelog-module .goal-card[data-kind='ceiling'] {
-  border-color: var(--red);
-}
+
 :root .material-expressive .timelog-module .activity-group {
   padding: 20px;
 }
 :root .material-expressive .timelog-module .activity-timer-panel .activity-tile {
   border: 0;
   border-radius: 20px;
-  background: var(--md-sys-color-surface-container-lowest);
+  background: transparent;
   min-height: 104px;
 }
 :root .material-expressive .timelog-module .activity-timer-panel .activity-tile:hover {
@@ -478,6 +471,7 @@ body {
 }
 :root .material-expressive .timelog-module .activity-tile .activity-mark {
   border-radius: 16px;
+  background: transparent;
 }
 :root .material-expressive .timelog-module .activity-timer-panel .activity-create {
   background: transparent;
@@ -538,57 +532,156 @@ body {
   color: var(--md-sys-color-on-secondary-container);
 }
 
-/* Dialogs and sheets retain native focus, Escape/back and explicit draft saves. */
-:root dialog {
+/* Shared component surfaces: one header/content/action geometry, including native sheets. */
+:root dialog.app-dialog {
+  --dialog-surface: var(--md-sys-color-surface-container-high);
   border: 0;
   border-radius: 28px;
-  background: var(--md-sys-color-surface-container-high);
+  background: var(--dialog-surface);
   color: var(--text);
   box-shadow: var(--shadow);
 }
-:root dialog::backdrop {
+:root dialog.app-dialog::backdrop {
   background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent);
   backdrop-filter: none;
 }
-:root dialog .dialog-header {
-  border-bottom: 0;
-  padding: 24px 24px 12px;
+:root .app-dialog > :is(.dialog-header, .phone-sheet-header) {
+  padding: 24px 24px 16px;
+  margin: 0;
+  border: 0;
+  background: var(--dialog-surface);
+  gap: 16px;
 }
-:root dialog .dialog-header h2 {
+:root .app-dialog > :is(.dialog-header, .phone-sheet-header) h2 {
   font-size: 24px;
   line-height: 32px;
-  font-weight: 500;
+  font-weight: 400;
+}
+:root .app-dialog .icon-button {
+  width: 48px;
+  height: 48px;
+  flex: none;
 }
 :root
-  dialog
+  .app-dialog
   :is(.text-input, input:not([type='checkbox'], [type='radio'], [type='color']), textarea, select) {
   border: 1px solid var(--md-sys-color-outline);
-  border-radius: 12px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text);
-  min-height: 48px;
-  padding: 12px 16px;
+  min-height: 56px;
+  padding: 16px;
+  font-size: 16px;
+  line-height: 24px;
 }
-:root dialog :is(input, textarea, select):focus-visible {
+:root .app-dialog :is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
   border-color: var(--accent);
 }
-:root dialog .phone-task-title {
+:root .app-dialog input[type='color'] {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+:root .app-dialog textarea {
+  resize: vertical;
+}
+:root .app-dialog .phone-task-title {
   font-size: 24px;
   line-height: 32px;
   font-weight: 500;
 }
-:root dialog .phone-sheet-actions {
-  background: var(--md-sys-color-surface-container-high);
-  border-top: 0;
-  padding-top: 16px;
+:root .app-dialog .phone-task-form {
+  display: grid;
+  gap: 16px;
+}
+:root .app-dialog .phone-task-form :is(.phone-task-title, .phone-task-notes) {
+  border: 0;
+  border-radius: 4px;
+  padding: 12px 0;
+  background: transparent;
+}
+:root .app-dialog .phone-task-form .phone-task-title {
+  font-size: 24px;
+  line-height: 32px;
+}
+:root .app-dialog .phone-task-form .phone-task-notes {
+  min-height: 88px;
+}
+:root
+  .app-dialog
+  .phone-task-form
+  > :is(.phone-form-options, .phone-tag-chips, .phone-sheet-actions) {
+  margin-block: 0;
+}
+:root .app-dialog .phone-form-options {
+  background: transparent;
+}
+:root .app-dialog .phone-form-options label {
+  padding: 0;
+  background: transparent;
+}
+:root .app-dialog .phone-form-options .phone-form-option-name {
+  min-width: 72px;
+}
+:root .app-dialog .editor {
+  padding: 8px 24px 0;
+  gap: 24px;
+}
+:root .app-dialog .editor :is(label, .form-field) {
+  font-size: 14px;
+  line-height: 20px;
   gap: 8px;
 }
-:root dialog .phone-sheet-actions .button {
+:root .app-dialog .editor .form-columns > label {
+  padding: 0;
+  background: transparent;
+}
+:root .app-dialog .editor .phone-date-time {
+  padding: 12px 16px;
+  background: var(--input);
+  border-radius: 12px;
+}
+:root .app-dialog :is(.dialog-actions, .phone-sheet-actions) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  margin-top: 0;
+  background: var(--dialog-surface);
+}
+:root .app-dialog .editor > .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin-inline: -24px;
+  padding: 16px 24px 24px;
+}
+:root .app-dialog :is(.dialog-actions, .phone-sheet-actions) :is(button, .button) {
   min-height: 48px;
+  padding-inline: 24px;
   border-radius: 999px;
-  font-weight: 600;
+  font-weight: 500;
+}
+:root .app-dialog .dialog-actions .secondary {
+  color: var(--accent);
+  background: transparent;
+}
+:root .app-dialog .dialog-actions .secondary:hover {
+  background: var(--hover);
+}
+:root .app-dialog .phone-sheet-actions {
+  padding-top: 16px;
+}
+:root dialog.editor-dialog {
+  padding: 0;
+  width: min(560px, calc(100% - 48px));
 }
 :root dialog.settings-modal {
+  --dialog-surface: var(--md-sys-color-surface-container-low);
   background: var(--md-sys-color-surface-container-low);
   border-radius: 28px;
 }
@@ -884,6 +977,24 @@ body {
   }
   :root .material-expressive.has-timer-dock .phone-fab {
     bottom: calc(var(--phone-nav) + 88px);
+  }
+  :root dialog.app-dialog.editor-dialog {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
+    margin: auto 0 0;
+    border-radius: 28px 28px 0 0;
+  }
+  :root .editor-dialog > .dialog-header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+  :root .editor-dialog .editor > .dialog-actions {
+    padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  }
+  :root .editor-dialog .dialog-actions .primary {
+    flex: 1;
   }
   :root dialog.phone-sheet {
     border-radius: 28px 28px 0 0;

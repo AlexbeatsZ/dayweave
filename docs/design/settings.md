@@ -1,6 +1,6 @@
 # 设置界面与状态边界
 
-2026-11-26：`codex/material-3-expressive` 的视觉规范以 [material-expressive.md](material-expressive.md) 为准；设置分类、草稿、保存、权限与原生 Modal 状态边界继续适用。当前仅预览。
+2026-11-26：`codex/material-3-expressive` 的视觉规范以 [material-expressive.md](material-expressive.md) 为准；设置分类、草稿、保存、权限与原生 Modal 状态边界继续适用。2026-12-02 用户已授权修复与交付；实际安装结果见当月日志。
 
 ## 分类与布局
 
@@ -29,3 +29,7 @@
 ## 验证与交付
 
 运行 npm run check、npm test，以及 usage-settings、sync-settings、integration、import-persistence 的浏览器测试。分类、开关对齐、主题、草稿保留、嵌套返回和焦点恢复使用隔离的浏览器状态；360/390/700/1440px 预览保存在忽略目录 .local/preview/settings。浏览器截图不等于已安装设备验收。用户确认界面前不构建、发布、部署或推送触发 CI。
+
+## 主题配色
+
+明暗与配色来源分别设置。主题配色支持默认、自定义和系统；自定义可选预设或输入 #RRGGBB，通过共享 store.transact 保存，失败显示原因。colorSource/themeColor 进入 API、备份、delta 与同步；系统解析出的角色只缓存于本设备。原生来源和回退见 material-expressive.md。修改其他偏好不得补入默认时区。复用其他项目代码前重新审查对应 docs/design，不直接复制规则。

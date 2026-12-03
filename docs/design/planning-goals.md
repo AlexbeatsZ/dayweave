@@ -67,7 +67,7 @@ type PlanGroup = {
 | `tasks`（绑定待办）        | `taskTag`                                       | dates 中存在该周期业务日、带此标签、未删除的任务全部完成，且至少有一件 |
 | `manual`（手动）           | `checks`                                        | `checks[周期键].done === true`                                         |
 | `script`（自动化脚本）     | `scriptId`、`params`                            | 同步中心执行脚本并同步结果，见 goal-scripts.md                         |
-| `experience`（经验） | `text` | 无周期、无判定，仅展示文字 |
+| `experience`（经验）       | `text`                                          | 无周期、无判定，仅展示文字                                             |
 | `behaviorRule`（行为规则） | `trigger`、`action`                             | 每日记录本人选择的回顾结果，`met` 始终为 null                          |
 
 - 计时目标的 `rules`（用户 2026-11-04 设计）：`{ activities: string[]; tags: string[]; excludeTags: string[] }[]`，至少一条，最多 20 条。记录满足任一规则即计入（同一时间只算一次）；规则内所选活动任选其一（空为任意活动），`tags` 必须全部带上，`excludeTags` 一个都不能带。“带 #a 或 #b”写成两条规则，因此不设任一/全部开关；只排除 #x 的规则表示所有不带 #x 的记录（含无标签）。旧数据的 `activityId` 读取时转成单条规则；API 仍接受 `activityId` 作为单活动简写，`rules` 整体替换。删除活动时去掉各规则里的它；只指定了它的规则删除，目标没有规则时随活动删除。编辑器每条规则一张卡片：活动块多选，标签块点一下“包含”、再点“排除”、第三下恢复，附规则摘要与“今天已匹配”。

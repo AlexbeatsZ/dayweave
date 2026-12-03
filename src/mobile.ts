@@ -84,8 +84,10 @@ export async function initializeMobile() {
         ? null
         : { ...(await repository.restore(JSON.parse(content))), path: '此设备 · 应用私有存储' };
     },
-    setTheme: (theme) =>
+    systemPalette: () => files.systemPalette(),
+    setTheme: (theme, surface) =>
       files.appearance({
+        surface,
         dark:
           theme === 'dark' ||
           (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches),
@@ -166,6 +168,7 @@ export async function initializeMobile() {
     };
   }
   await NativeApp.addListener('appStateChange', ({ isActive }) => {
+    if (isActive) window.dispatchEvent(new Event('dayweave:system-palette'));
     appActive = isActive;
     if (isActive) {
       lastUsageSync = 0;

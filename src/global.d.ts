@@ -10,7 +10,8 @@ declare global {
       importFudan?(): Promise<string | null>;
       exportText?(name: string, data: string, mime?: string): Promise<boolean>;
       platform?: 'win32' | 'darwin' | 'linux' | 'android';
-      setTheme?(theme: 'light' | 'dark' | 'system'): Promise<void>;
+      setTheme?(theme: 'light' | 'dark' | 'system', surface?: string): Promise<void>;
+      systemPalette?(): Promise<import('./material/palette').SystemPalette>;
       load(): Promise<{ state: AppState; recovered: boolean; path: string; revision?: string }>;
       /** Full-state save for platforms without a main-process delta queue (Android). */
       save?(state: AppState): Promise<void>;
