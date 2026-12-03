@@ -49,13 +49,18 @@ type GoalCommon = {
   name: string;
   /** Optional heading the goals page groups by. */
   group?: string;
+  /** Detailed introduction/content, independent of the short title. */
+  description?: string;
   taskId?: string;
-  period: 'day' | 'week';
   archived: boolean;
   /** Manual drag order inside the goals page; rows without one follow ordered rows. */
   order?: number;
   updatedAt: number;
 };
+type PeriodicGoal = GoalCommon & { period: 'day' | 'week' };
+/** Free-form experience text, with no period, progress or judgment. */
+export type ExperienceGoal = GoalCommon & { kind: 'experience'; period?: never };
+export const MAX_GOAL_DESCRIPTION = 10000;
 /**
  * One way a record can count toward a time goal: any of `activities` (empty = any activity),
  * carrying every tag in `tags` and none in `excludeTags`. A goal's rules are alternatives,
@@ -90,7 +95,7 @@ export function describeRule(rule: RecordRule, activities: Pick<Activity, 'id' |
 export const describeRules = (rules: RecordRule[], activities: Pick<Activity, 'id' | 'name'>[]) =>
   rules.map((rule) => describeRule(rule, activities)).join('；或 ');
 /** Judged automatically from saved records matching any rule. `kind` is omitted for these. */
-export type TimeGoal = GoalCommon & {
+export type TimeGoal = PeriodicGoal & {
   kind?: undefined;
   rules: RecordRule[];
   minutes: number;
@@ -103,22 +108,22 @@ export type TimeGoal = GoalCommon & {
   stages?: number[];
 };
 /** Met when every task with the tag that is due in the period is completed. */
-export type TaskGoal = GoalCommon & { kind: 'tasks'; taskTag: string };
+export type TaskGoal = PeriodicGoal & { kind: 'tasks'; taskTag: string };
 /** Checked by the user or the AI, keyed by period (day or the week's Monday). */
-export type ManualGoal = GoalCommon & { kind: 'manual'; checks: Record<string, GoalCheck> };
+export type ManualGoal = PeriodicGoal & { kind: 'manual'; checks: Record<string, GoalCheck> };
 /** A value a script declares under `params` and each goal fills in. */
 export type ScriptParam = string | number | boolean | string[];
 /**
  * Judged by a user script from the library (see docs/goal-scripts.md). Results are computed
  * on each device and never stored, so two devices cannot conflict over them.
  */
-export type ScriptGoal = GoalCommon & {
+export type ScriptGoal = PeriodicGoal & {
   kind: 'script';
   scriptId: string;
   params: Record<string, ScriptParam>;
 };
 /** A daily prompt the user answers by reflecting on a situation and their response. */
-export type BehaviorRule = GoalCommon & {
+export type BehaviorRule = PeriodicGoal & {
   kind: 'behaviorRule';
   period: 'day';
   trigger: string;
@@ -154,7 +159,7 @@ export function behaviorReview(state: State, ruleId: string, date: string) {
   }
   return index.get(behaviorReviewId(ruleId, date)) ?? null;
 }
-export type Goal = TimeGoal | TaskGoal | ManualGoal | ScriptGoal | BehaviorRule;
+export type Goal = TimeGoal | TaskGoal | ManualGoal | ScriptGoal | BehaviorRule | ExperienceGoal;
 /** One JavaScript module in the synced script library. */
 export type GoalScript = {
   id: string;
@@ -633,6 +638,16 @@ export function goalStatus(
   now = Date.now(),
   tasks: GoalTask[] = [],
 ) {
+  if (goal.kind === 'experience')
+    return {
+      progress: 0,
+      target: 0,
+      settled: false,
+      met: null,
+      within: false,
+      reached: 0,
+      levels: 0,
+    };
   const settled = now >= goalRange(goal, key).end;
   if (goal.kind === 'behaviorRule') {
     const review = behaviorReview(state, goal.id, key);
@@ -992,17 +1007,27 @@ export function validateState(value: unknown): State {
   const goals = unique(
     list(root.goals, '目标', 2000, (value): Goal => {
       const o = obj(value, '目标');
-      if (o.period !== 'day' && o.period !== 'week') throw new Error('目标周期错误。');
-      const common = {
+      const description =
+        o.description === undefined
+          ? o.kind === 'experience'
+            ? o.text
+            : undefined
+          : o.description;
+      const base = {
         id: id(o.id),
         name: name(o.name),
+        ...(description === undefined
+          ? {}
+          : { description: str(description, '目标介绍', MAX_GOAL_DESCRIPTION) }),
         ...(o.group === undefined ? {} : { group: name(o.group) }),
         ...(o.taskId === undefined ? {} : { taskId: id(o.taskId) }),
-        period: o.period,
         archived: bool(o.archived),
         ...orderField(o.order),
         updatedAt: num(o.updatedAt, '更新时间'),
       } as const;
+      if (o.kind === 'experience') return { ...base, kind: 'experience' };
+      if (o.period !== 'day' && o.period !== 'week') throw new Error('目标周期错误。');
+      const common = { ...base, period: o.period } as const;
       if (o.kind === 'tasks') {
         const taskTag = str(o.taskTag, '标签', 40).trim();
         if (!taskTag) throw new Error('请填写绑定的待办标签。');

@@ -55,7 +55,7 @@ test('goals are judged only after their period ends', () => {
     archived: false,
     updatedAt: 1,
   };
-  const ceiling: Goal = { ...floor, id: 'g2', minutes: 60, comparison: 'atMost' };
+  const ceiling: Goal = { ...floor, id: 'g2', minutes: 60, comparison: 'atMost' as const };
   // During the day a met floor is not yet counted and a ceiling is not met early.
   assert.deepEqual(goalStatus(state, floor, day, end - 1), {
     progress: 120,

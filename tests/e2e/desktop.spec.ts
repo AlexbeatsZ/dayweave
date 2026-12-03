@@ -226,7 +226,10 @@ test('permanent desktop navigation and shared pages fit widescreen, 16:10 and co
     await navigate(page, '目标');
     await expect(page.locator('[data-section="goals"]')).toBeVisible();
     await expect(page.locator('.phone-header h1')).toHaveText('目标');
-    await expect(page.getByRole('tablist')).toHaveCount(0);
+    await expect(page.getByRole('tablist', { name: '目标子页面' }).getByRole('tab')).toHaveText([
+      '进行',
+      '完成',
+    ]);
     await expect(page.locator('.goal-card')).toHaveCount(3);
     await expect(page.getByLabel('查看日期', { exact: true })).toHaveCount(0);
     if (viewport.width === 1440 || viewport.width === 900)

@@ -19,6 +19,25 @@ const op = (summary: string, schema?: unknown) => ({
   ...(schema ? { requestBody: input(schema) } : {}),
 });
 const free = { type: 'object', additionalProperties: true };
+const goalInput = {
+  ...free,
+  properties: {
+    name: { type: 'string', minLength: 1, maxLength: 80 },
+    kind: {
+      type: 'string',
+      enum: ['time', 'tasks', 'manual', 'behaviorRule', 'script', 'experience'],
+    },
+    group: { type: 'string', nullable: true, maxLength: 80 },
+    period: { type: 'string', enum: ['day', 'week'], description: '经验没有周期，不填写此字段' },
+    description: {
+      type: 'string',
+      maxLength: 10000,
+      description: '所有目标的介绍/具体内容，与简短 name 标题分开；经验不参与判定',
+    },
+    archived: { type: 'boolean', description: 'true 进入完成视图，false 恢复进行；省略保留现状' },
+    expectedUpdatedAt: { type: 'number', description: 'PATCH 必填，旧版本返回 409' },
+  },
+};
 const id = [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }];
 const taskLink = {
   type: ['string', 'null'],
@@ -343,13 +362,23 @@ export const extraPaths: Record<string, unknown> = {
   '/timelog/timeline': { get: op('按日程时区展开时间线，date=YYYY-MM-DD') },
   '/timelog/stats': { get: op('记录统计，date=YYYY-MM-DD') },
   '/timelog/goals': {
-    get: op('读取目标，行为规则按 date 返回 review 或 null'),
-    post: op('创建目标，行为规则使用 kind=behaviorRule、period=day、trigger 和 action', free),
+    get: {
+      ...op('读取目标；经验的 periodKey/progress/target/met 为 null，不参与判定'),
+      parameters: [
+        {
+          in: 'query',
+          name: 'status',
+          schema: { type: 'string', enum: ['all', 'active', 'completed'], default: 'all' },
+          description: 'active 为进行，completed 为已归档；归档与当期达标独立',
+        },
+      ],
+    },
+    post: op('创建目标；kind=experience 保存标题 name 和介绍 description，无周期及判定', goalInput),
   },
   '/timelog/goals/{id}': {
     parameters: id,
     get: op('读取目标，行为规则按 date 返回 review 或 null'),
-    patch: op('更新目标，需 expectedUpdatedAt。行为回顾由用户在客户端选择', free),
+    patch: op('更新/归档/恢复目标，需 expectedUpdatedAt；archived 省略保留现状', goalInput),
     delete: op('删除目标，需 expectedUpdatedAt', free),
   },
   '/timelog/backup': { get: op('导出兼容 Open Timelog 的备份') },

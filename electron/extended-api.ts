@@ -77,6 +77,7 @@ function goalContext(state: AppState, today: string, now: number) {
   return state.timelog.goals
     .filter((goal) => !goal.archived)
     .map((goal) => {
+      if (goal.kind === 'experience') return { ...goal, current: null, previous: null };
       const period = (key: string) => {
         const status = goalStatus(state.timelog, goal, key, now, state.tasks);
         const script = goal.kind === 'script' ? scriptResult(state.timelog, goal, key) : undefined;

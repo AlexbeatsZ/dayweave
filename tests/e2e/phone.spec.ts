@@ -139,7 +139,10 @@ test('compact shared tabs swipe both ways, goals group densely, and all add butt
     'page',
   );
   await expect(page.locator('.phone-header h1')).toHaveText('目标');
-  await expect(page.getByRole('tablist')).toHaveCount(0);
+  await expect(page.getByRole('tablist', { name: '目标子页面' }).getByRole('tab')).toHaveText([
+    '进行',
+    '完成',
+  ]);
   expect(await appearance()).toEqual(taskAdd);
   await page.evaluate(async () => {
     const path = '/src/store.ts';

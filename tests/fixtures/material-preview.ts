@@ -102,6 +102,25 @@ export function materialPreviewState(theme: 'light' | 'dark' = 'light') {
   ];
   state.timelog.goals = [
     {
+      id: 'experience-goal',
+      kind: 'experience',
+      name: '先开始，再优化',
+      description: '把第一步缩小到两分钟。\n开始之后，再决定是否继续。',
+      group: '经验',
+      archived: false,
+      updatedAt: start,
+    },
+    {
+      id: 'archived-goal',
+      kind: 'manual',
+      name: '出门前整理好桌面',
+      checks: {},
+      period: 'day',
+      group: '已养成的习惯',
+      archived: true,
+      updatedAt: start,
+    },
+    {
       id: 'study-goal',
       name: '留两小时给学习',
       rules: [{ activities: ['study'], tags: [], excludeTags: [] }],

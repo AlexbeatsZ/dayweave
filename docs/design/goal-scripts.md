@@ -42,3 +42,5 @@ GET/POST /timelog/scripts、GET/PATCH/DELETE /timelog/scripts/{id} 复用客户�
 脚本可选返回 segments，中心随原目标结果保存，每次仅同步实际变化。GET /timelog/goals 及 /context 的当前、上一期通过 scriptSegments 提供同一结果。同步请求通过 scriptSegments 声明客户端支持，中心为旧端投影标量进度。中心独占 goalResults 写入，拒绝配对端回传的计算结果。
 
 本项目个人目标以已配置的北京时间和 04:00 业务日为准。Vibe coding 按 04:00 到次日 03:59 渲染 24 格，规划分别显示早、中、晚 3 格。
+
+2026-12-02：经验文本和已归档目标不进入 `ctx.goals()`；修改经验也不改变脚本数据戳。归档脚本目标后原 ScriptJudge 停止判定，恢复后继续沿原 basis 与结果保留规则。

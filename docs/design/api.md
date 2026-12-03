@@ -120,3 +120,21 @@ AI Decision 交接：`Proposal.uptimer_changes` 的 `kind=link_task` 以 `target
 任务排序只保留手动 `order`，共享选择器不再接受日期/难度排序参数；`GET /tasks` 与客户端沿用相同顺序，含 upcoming，不再强制按日期排序。既有完成状态和置顶分组继续保留。CLI 通过现有 `PATCH /tasks/{id}` 的 `order` 写入手动顺序，不增加排序模式接口。
 
 `POST/PATCH /tasks` 不再接受 `priority`，严格校验返回 400。旧任务/重复模板中的可选 `priority` 仅用于读档、导入及同步兼容，OpenAPI 标记 deprecated；不参与展示、编辑、复制或排序。数据/配对格式不变。本次为源码与隔离验证，尚未构建、发布或安装。
+
+## 经验与目标归档（2026-12-02，OpenAPI 2.11.0）
+
+经验是纯文本，POST `/timelog/goals` 发送 `{"name":"先开始","kind":"experience","description":"先做两分钟，再决定是否继续"}`，不填写 period。GET 返回的 periodKey/progress/target/met 为 null；context 的 current/previous 为 null。经验不参与热力图、上期达标数和脚本判定数据。
+
+归档/恢复复用 PATCH `/timelog/goals/{id}`，请求为 `{"expectedUpdatedAt":当前更新时间,"archived":true}`（恢复用 false）。省略 archived 保持当前状态，包括修改完成视图中的文本/规则。归档保留历史数据，已归档目标不能继续计数/手动勾选；当期达标不会自动归档。缺少 expectedUpdatedAt 返回 428，过期返回 409。GET `/timelog/goals?status=active|completed|all` 缺省 all，分别对应进行/完成/全部；单目标 GET 仍可直接读取。
+
+CLI 使用既有 `--body-file` 和原生路径，无须新增另一套业务命令：
+
+```sh
+node scripts/api.mjs --profile /path/to/isolated-profile --body-file /tmp/.agents/dayweave-goal.json POST /timelog/goals
+node scripts/api.mjs --profile /path/to/isolated-profile GET '/timelog/goals?status=completed'
+node scripts/api.mjs --profile /path/to/isolated-profile --body-file /tmp/.agents/dayweave-archive.json PATCH /timelog/goals/GOAL_ID
+```
+
+新 kind 要求中心和客户端配套升级；先升级中心，保留原 profile 和配对，不能让旧客户端编辑新类型。无头验收使用真实 StateService/API 及上述 CLI，覆盖并发拒绝、归档后编辑、恢复、备份/delta/同步往返和最终落盘，不接触生产数据。
+
+所有目标类型统一提供短标题 `name` 与独立多行介绍 `description`（最多 10000 字符），编辑器按待办的标题/具体内容分开输入。省略介绍兼容旧目标；PATCH 省略保留、空字符串清空。卡片标题与正文分开，普通目标介绍最多预览三行，完整内容在同一个编辑器中查看；经验使用整行文本卡片。

@@ -419,6 +419,22 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+.timelog-module .goal-experience-text,
+.timelog-module .goal-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 10px 0 0;
+  color: var(--text);
+}
+.timelog-module .goal-description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.timelog-module .goal-card[data-kind='experience'] {
+  grid-column: 1 / -1;
+}
 .timelog-module .goal-card {
   position: relative;
   min-width: 0;

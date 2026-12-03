@@ -211,41 +211,57 @@ export async function handleApi(
       }
       if (resource === 'goals') {
         const date = range(url).date;
+        const view = url.searchParams.get('status') ?? 'all';
+        if (!['all', 'active', 'completed'].includes(view))
+          fail(400, 'status must be all, active or completed');
         const tasks = (await storage.readTasks?.()) ?? [];
-        const items = state.goals.map((goal) => {
-          const status = goalStatus(state, goal, date, Date.now(), tasks);
-          // met stays null until the period has ended. progress/target are minutes for
-          // time goals, completed/due tasks for task goals and 0|1 for manual goals.
-          return {
-            ...goal,
-            kind: goal.kind ?? 'time',
-            periodKey: goalPeriodKey(goal, date),
-            ...(goal.kind === undefined ? { progressMinutes: status.progress } : {}),
-            ...(goal.kind === 'behaviorRule'
-              ? { review: behaviorReview(state, goal.id, date) }
-              : {}),
-            // Script results come from the hub's distributed results; missing ones read as null.
-            ...(goal.kind === 'script'
-              ? (() => {
-                  const result = scriptResult(state, goal, date);
-                  return {
-                    scriptName:
-                      state.scripts?.find((row) => row.id === goal.scriptId)?.name ?? null,
-                    scriptNote: result?.note ?? null,
-                    ...(result?.segments ? { scriptSegments: result.segments } : {}),
-                    scriptError: result?.error ?? null,
-                  };
-                })()
-              : {}),
-            progress: status.progress,
-            target: status.target,
-            settled: status.settled,
-            met: status.met,
-            // Thresholds reached out of stages + final target (1 level for unstaged goals).
-            reached: status.reached,
-            levels: status.levels,
-          };
-        });
+        const items = state.goals
+          .filter((goal) => !!itemId || view === 'all' || goal.archived === (view === 'completed'))
+          .map((goal) => {
+            if (goal.kind === 'experience')
+              return {
+                ...goal,
+                periodKey: null,
+                progress: null,
+                target: null,
+                settled: false,
+                met: null,
+                reached: 0,
+                levels: 0,
+              };
+            const status = goalStatus(state, goal, date, Date.now(), tasks);
+            // met stays null until the period has ended. progress/target are minutes for
+            // time goals, completed/due tasks for task goals and 0|1 for manual goals.
+            return {
+              ...goal,
+              kind: goal.kind ?? 'time',
+              periodKey: goalPeriodKey(goal, date),
+              ...(goal.kind === undefined ? { progressMinutes: status.progress } : {}),
+              ...(goal.kind === 'behaviorRule'
+                ? { review: behaviorReview(state, goal.id, date) }
+                : {}),
+              // Script results come from the hub's distributed results; missing ones read as null.
+              ...(goal.kind === 'script'
+                ? (() => {
+                    const result = scriptResult(state, goal, date);
+                    return {
+                      scriptName:
+                        state.scripts?.find((row) => row.id === goal.scriptId)?.name ?? null,
+                      scriptNote: result?.note ?? null,
+                      ...(result?.segments ? { scriptSegments: result.segments } : {}),
+                      scriptError: result?.error ?? null,
+                    };
+                  })()
+                : {}),
+              progress: status.progress,
+              target: status.target,
+              settled: status.settled,
+              met: status.met,
+              // Thresholds reached out of stages + final target (1 level for unstaged goals).
+              reached: status.reached,
+              levels: status.levels,
+            };
+          });
         const item = itemId && items.find((row) => row.id === itemId);
         if (itemId && !item) fail(404, 'Goal not found');
         return { status: 200, body: item || { items, total: items.length, date } };
@@ -508,7 +524,6 @@ export async function handleApi(
           result = { deleted: itemId };
           return { ...state, goals: state.goals.filter((goal) => goal.id !== itemId) };
         }
-        if (body.archived !== undefined) fail(400, 'Use DELETE to remove a goal');
         if (
           body.review !== undefined ||
           body.reviewStatus !== undefined ||
@@ -518,7 +533,8 @@ export async function handleApi(
         const old = previous as Goal | undefined;
         if (body.check !== undefined) {
           // Manual goals are checked per period by the user or the AI; nothing else changes.
-          if (old?.kind !== 'manual') return fail(400, 'Only manual goals can be checked');
+          if (old?.kind !== 'manual' || old.archived)
+            return fail(400, 'Only active manual goals can be checked');
           const check = object(body.check);
           const day = text(check.period, dayKey(now));
           if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || dayKey(dayRange(day).start) !== day)
@@ -539,30 +555,40 @@ export async function handleApi(
         }
         const kind = text(body.kind, old?.kind ?? 'time');
         const group = body.group === null ? '' : text(body.group, old?.group).trim();
+        const description =
+          body.description === undefined && kind === 'experience' ? body.text : body.description;
         const base = {
           id: previous?.id || newId(),
           name: text(body.name, previous?.name),
+          ...(old?.taskId ? { taskId: old.taskId } : {}),
           ...(group ? { group } : {}),
-          period: text(body.period, old?.period || 'day') as Goal['period'],
-          archived: false,
+          ...(description === undefined && old?.description === undefined
+            ? {}
+            : { description: text(description, old?.description) }),
+          archived: bool(body.archived, old?.archived ?? false),
           ...(old?.order === undefined ? {} : { order: old.order }),
           updatedAt: timestamp(previous?.updatedAt),
         };
+        const periodic = {
+          ...base,
+          period: text(body.period, old?.period || 'day') as NonNullable<Goal['period']>,
+        };
         let item: Goal;
-        if (kind === 'tasks')
+        if (kind === 'experience') item = { ...base, kind };
+        else if (kind === 'tasks')
           item = {
-            ...base,
+            ...periodic,
             kind,
             taskTag: text(body.taskTag, old?.kind === 'tasks' ? old.taskTag : '').trim(),
           };
         else if (kind === 'manual')
-          item = { ...base, kind, checks: old?.kind === 'manual' ? old.checks : {} };
+          item = { ...periodic, kind, checks: old?.kind === 'manual' ? old.checks : {} };
         else if (kind === 'behaviorRule') {
           const rule = old?.kind === 'behaviorRule' ? old : undefined;
           const period = text(body.period, rule?.period ?? 'day');
           if (period !== 'day') return fail(400, 'Behavior rules require a daily period');
           item = {
-            ...base,
+            ...periodic,
             kind,
             period,
             trigger: text(body.trigger, rule?.trigger).trim(),
@@ -574,7 +600,7 @@ export async function handleApi(
           if (!state.scripts?.some((row) => row.id === scriptId))
             return fail(400, 'scriptId must name a script in the library');
           item = {
-            ...base,
+            ...periodic,
             kind,
             scriptId,
             params:
@@ -628,12 +654,13 @@ export async function handleApi(
                 ? [{ ...emptyRule(), activities: [text(body.activityId)] }]
                 : (timeGoal?.rules ?? fail(400, 'rules or activityId is required'));
           item = {
-            ...base,
+            ...periodic,
             rules,
             ...target,
             ...(stages.length ? { stages } : {}),
           };
-        } else return fail(400, 'kind must be time, tasks, manual, behaviorRule or script');
+        } else
+          return fail(400, 'kind must be time, tasks, manual, behaviorRule, script or experience');
         result = item;
         return {
           ...state,

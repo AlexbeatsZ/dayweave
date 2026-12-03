@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import {
   Check,
+  CircleCheck,
   FileCode2,
   GitBranch,
   ListChecks,
   MoreHorizontal,
   Target,
+  NotebookText,
   Timer,
 } from 'lucide-react';
 import {
@@ -25,6 +27,7 @@ import {
 } from '../domain';
 import { useSortDrag } from '../../phone/useSortDrag';
 import '../../phone/sort.css';
+export type GoalsPage = 'active' | 'completed';
 
 const periodLength = (goal: Goal) => (goal.period === 'week' ? 7 : 1);
 const periodName = (goal: Goal) => (goal.period === 'week' ? '本周' : '今天');
@@ -128,7 +131,7 @@ function gapText(minutes: number) {
   return formatDuration(Math.ceil(Math.abs(minutes)) * 60000);
 }
 function statusText(
-  goal: Exclude<Goal, { kind: 'behaviorRule' }>,
+  goal: Exclude<Goal, { kind: 'behaviorRule' | 'experience' }>,
   status: Status,
   outcome?: ScriptOutcome,
 ) {
@@ -172,7 +175,7 @@ function statusText(
     : `阶段 ${status.reached}/${status.levels} · 下一阶段还需 ${gapText(next - status.progress)}`;
 }
 function amountText(
-  goal: Exclude<Goal, { kind: 'behaviorRule' }>,
+  goal: Exclude<Goal, { kind: 'behaviorRule' | 'experience' }>,
   status: Status,
   date: string,
   state: State,
@@ -194,6 +197,8 @@ export function Goals({
   remove,
   check,
   move,
+  page,
+  archive,
 }: {
   state: State;
   tasks: GoalTask[];
@@ -205,8 +210,13 @@ export function Goals({
   check: (goal: Goal, done: boolean) => void;
   /** Moves `source` to `target`'s place among `visible` (one group, in display order). */
   move: (visible: string[], source: string, target: string) => void;
+  page: GoalsPage;
+  archive: (goal: Goal, archived: boolean) => void;
 }) {
-  const active = useMemo(() => sortGoals(state.goals.filter((goal) => !goal.archived)), [state]);
+  const active = useMemo(
+    () => sortGoals(state.goals.filter((goal) => goal.archived === (page === 'completed'))),
+    [state, page],
+  );
   const previousKey = (goal: Goal) => shiftDay(date, -periodLength(goal));
   const cards = active.map((goal) => ({
     goal,
@@ -220,14 +230,16 @@ export function Goals({
     <div className="goal-groups">
       {groups.map((group) => {
         const rows = cards.filter(({ goal }) => (goal.group ?? '') === group);
-        const graded = rows.filter(({ goal }) => goal.kind !== 'behaviorRule');
+        const graded = rows.filter(
+          ({ goal }) => goal.kind !== 'behaviorRule' && goal.kind !== 'experience',
+        );
         const visible = rows.map(({ goal }) => goal.id);
         const title = group || (groups.length > 1 ? '其他目标' : '目标');
         return (
           <section className="goal-group" key={group} aria-label={title}>
             <header>
               <h2>{title}</h2>
-              {graded.length > 0 && (
+              {page === 'active' && graded.length > 0 && (
                 <span title="每个目标的上一周期">
                   上期 {graded.filter((row) => row.previous.met).length}/{graded.length}
                 </span>
@@ -245,6 +257,7 @@ export function Goals({
                   remove={remove}
                   check={check}
                   review={review}
+                  archive={archive}
                   move={
                     rows.length > 1 ? (source, target) => move(visible, source, target) : undefined
                   }
@@ -257,15 +270,14 @@ export function Goals({
       {!active.length && (
         <div className="empty-state">
           <Target size={28} />
-          <p>还没有目标</p>
-          <button className="secondary" onClick={() => edit()}>
-            添加目标
-          </button>
+          <p>{page === 'completed' ? '还没有完成的目标' : '还没有目标'}</p>
+          {page === 'active' && (
+            <button className="secondary" onClick={() => edit()}>
+              添加目标
+            </button>
+          )}
         </div>
       )}
-      <p className="section-note">
-        达成类目标在周期结束后判定。每周从周一开始。长按目标可拖动排序。
-      </p>
     </div>
   );
 }
@@ -290,6 +302,7 @@ function GoalCard({
   check,
   review,
   move,
+  archive,
 }: {
   goal: Goal;
   outcome?: ScriptOutcome;
@@ -302,6 +315,7 @@ function GoalCard({
   check: (goal: Goal, done: boolean) => void;
   review: SubmitReview;
   move?: (source: string, target: string) => void;
+  archive: (goal: Goal, archived: boolean) => void;
 }) {
   const drag = useSortDrag(goal.id, sortGroup, move);
   // One icon language for every goal: a blue stopwatch for "at least", a red one for
@@ -338,6 +352,10 @@ function GoalCard({
             <ListChecks size={18} aria-hidden />
           ) : goal.kind === 'behaviorRule' ? (
             <GitBranch size={18} aria-hidden />
+          ) : goal.kind === 'experience' ? (
+            <NotebookText size={18} aria-hidden />
+          ) : goal.archived ? (
+            <CircleCheck size={18} aria-hidden />
           ) : (
             // The check button sits over this slot; it cannot nest inside the edit button.
             <span className="goal-icon-slot" aria-hidden />
@@ -348,7 +366,12 @@ function GoalCard({
         {goal.kind === undefined && (
           <p className="goal-match">{describeRules(goal.rules, state.activities)}</p>
         )}
-        {goal.kind === 'behaviorRule' ? (
+        {goal.description && (
+          <p className={goal.kind === 'experience' ? 'goal-experience-text' : 'goal-description'}>
+            {goal.description}
+          </p>
+        )}
+        {goal.kind === 'experience' ? null : goal.kind === 'behaviorRule' ? (
           <div className="behavior-rule-text">
             <span>触发条件：{goal.trigger}</span>
             <span>目标行为：{goal.action}</span>
@@ -356,10 +379,10 @@ function GoalCard({
         ) : (
           <>
             <div className="goal-card-status">
-              <span>{statusText(goal, current, outcome)}</span>
-              <strong>{amountText(goal, current, date, state)}</strong>
+              <span>{goal.archived ? '已归档' : statusText(goal, current, outcome)}</span>
+              {!goal.archived && <strong>{amountText(goal, current, date, state)}</strong>}
             </div>
-            {outcome?.segments ? (
+            {goal.archived ? null : outcome?.segments ? (
               <div
                 className="goal-segments"
                 role="img"
@@ -387,7 +410,7 @@ function GoalCard({
           </>
         )}
       </button>
-      {goal.kind === 'behaviorRule' && (
+      {goal.kind === 'behaviorRule' && !goal.archived && (
         <div className="behavior-counters" role="group" aria-label={`今日行为回顾 ${goal.name}`}>
           <BehaviorCounterButton
             key={`trigger:${date}`}
@@ -407,7 +430,7 @@ function GoalCard({
           />
         </div>
       )}
-      {goal.kind === 'manual' && (
+      {goal.kind === 'manual' && !goal.archived && (
         <button
           className="goal-check"
           aria-pressed={!!manualCheck?.done}
@@ -423,6 +446,9 @@ function GoalCard({
         </summary>
         <div>
           <button onClick={() => edit(goal)}>编辑目标</button>
+          <button onClick={() => archive(goal, !goal.archived)}>
+            {goal.archived ? '恢复进行' : '归档目标'}
+          </button>
           <button onClick={() => remove(goal)}>删除目标</button>
         </div>
       </details>

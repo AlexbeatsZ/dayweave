@@ -56,7 +56,7 @@ export function GoalScripts({
 }: {
   state: State;
   commit: Commit;
-  period: Goal['period'];
+  period: NonNullable<Goal['period']>;
   scriptId: string;
   onScript: (id: string) => void;
   params: Record<string, ScriptParam>;
@@ -210,7 +210,7 @@ function ScriptEditor({
   initialCode?: string;
   state: State;
   commit: Commit;
-  test: { period: Goal['period']; params: Record<string, ScriptParam> };
+  test: { period: NonNullable<Goal['period']>; params: Record<string, ScriptParam> };
   close: () => void;
   onSaved: (id: string) => void;
 }) {

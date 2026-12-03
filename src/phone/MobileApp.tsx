@@ -33,6 +33,7 @@ import { Calendar } from '../components/Calendar';
 import { TimeLog } from '../components/TimeLog';
 import { pendingPairingKey } from '../sync/invitation';
 import type { RecordPage } from '../timelog/Workspace';
+import type { GoalsPage } from '../timelog/components/Goals';
 import { TaskComposer } from './TaskComposer';
 import { FloatingAdd, PhoneTabs, PhoneTopbar, useSwipeTabs, useTabTransition } from './Navigation';
 import { DateNavigator } from './DateNavigator';
@@ -69,6 +70,7 @@ export function MobileApp() {
   const phone = usePhone();
   const [view, setView] = useState<View>(location.hash === '#timetable' ? 'timetable' : 'today');
   const [timePage, setTimePage] = useState<RecordPage>('timeline');
+  const [goalsPage, setGoalsPage] = useState<GoalsPage>('active');
   const clock = useClock();
   const [day, setDay] = useState(dateKey());
   const [drawer, setDrawer] = useState(false),
@@ -181,28 +183,37 @@ export function MobileApp() {
     { id: 'tasks', label: '待办' },
     { id: 'records', label: '记录' },
   ];
+  const goalTabs = [
+    { id: 'active', label: '进行' },
+    { id: 'completed', label: '完成' },
+  ];
   const showTaskTabs = taskTabs.some((tab) => tab.id === view);
   const tabs = showTaskTabs
     ? taskTabs
     : timeView
       ? recordTabs
-      : view === 'stats'
-        ? statisticsTabs
-        : [];
+      : goalView
+        ? goalTabs
+        : view === 'stats'
+          ? statisticsTabs
+          : [];
   const activeTab = showTaskTabs
     ? view
     : timeView
       ? timePage
-      : view === 'timetable'
-        ? arrangement
-        : statisticsPage;
-  useTabTransition(scroll, showTaskTabs || goalView ? view : `${view}:${activeTab}`, [
+      : goalView
+        ? goalsPage
+        : view === 'timetable'
+          ? arrangement
+          : statisticsPage;
+  useTabTransition(scroll, showTaskTabs ? view : `${view}:${activeTab}`, [
     'today',
     'all',
     'inbox',
     'timelog:timeline',
     'timelog:timer',
-    'goals',
+    'goals:active',
+    'goals:completed',
     'timetable:calendar',
     'timetable:timetable',
     'stats:daily',
@@ -223,6 +234,7 @@ export function MobileApp() {
   const changeTab = (id: string) => {
     if (showTaskTabs) navigate(id as View);
     else if (timeView) setTimePage(id as RecordPage);
+    else if (goalView) setGoalsPage(id as GoalsPage);
     else setStatisticsPage(id as StatisticsPage);
     scroll.current?.scrollTo(0, 0);
   };
@@ -388,7 +400,15 @@ export function MobileApp() {
             tabs={tabs}
             value={activeTab}
             onChange={changeTab}
-            label={showTaskTabs ? '待办子页面' : timeView ? '记录子页面' : '统计子页面'}
+            label={
+              showTaskTabs
+                ? '待办子页面'
+                : timeView
+                  ? '记录子页面'
+                  : goalView
+                    ? '目标子页面'
+                    : '统计子页面'
+            }
           />
         )}
       </PhoneTopbar>
@@ -520,6 +540,7 @@ export function MobileApp() {
             }}
             initialDate={recordDate}
             filter={timeView ? recordFilter : undefined}
+            goalsPage={goalsPage}
           />
         )}
         {view === 'timetable' && (

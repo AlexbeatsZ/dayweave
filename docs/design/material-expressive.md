@@ -2,6 +2,8 @@
 
 2026-11-26，分支 `codex/material-3-expressive`，基于客户端 0.5.20 / Server 0.2.17。用户要求先看预览，再决定构建。本分支只修改共享前端表现，复用同一 store 和领域实现。2026-12-02 排序纠正同步覆盖共享领域与无头查询：删除日期/难度排序参数与优先级写入，OpenAPI 源码为 2.10.0，持久化与同步格式不变。
 
+2026-12-02 用户确认正式采用 Pixel / Material 设计，并要求合入主分支；其余视觉与业务边界继续有效。目标现有“进行/完成”双子页、纯文本经验和手动归档，所有类型复用原编辑与保存路径。
+
 ## 规范与取舍
 
 以 Google Material 3 / Material 3 Expressive 为依据，而不是从 Pixel 截图推测尺寸。网页仍使用 React 与原生 HTML；不是将 Android Compose 控件嵌入 Electron。复用来源与具体版本：
@@ -40,7 +42,7 @@
 ## 预览与验收
 
 1. `npm run dev:web`，本机开发入口 `http://127.0.0.1:5178/`。
-2. 本机 `PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/playwright" npm run preview:material`。使用 `tests/fixtures/material-preview.ts` 的固定日期与合成数据，在私有浏览器 context 生成桌面/手机、浅/深色 18 张图（含独立目标页的桌面和手机预览），保存在忽略目录 `.local/preview/material-expressive/`。不读安装中的 profile，不连中心，不在应用中加入 demo 持久化入口。
+2. 本机 `PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/playwright" npm run preview:material`。使用 `tests/fixtures/material-preview.ts` 的固定日期与合成数据，在私有浏览器 context 生成桌面/手机、浅/深色 22 张图（含目标进行/完成的桌面和手机预览），保存在忽略目录 `.local/preview/material-expressive/`。不读安装中的 profile，不连中心，不在应用中加入 demo 持久化入口。
 3. `npm run check`、`npm test`、`PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/playwright" npx playwright test tests/e2e/material-expressive.spec.ts tests/e2e/desktop.spec.ts tests/e2e/phone.spec.ts tests/e2e/usage-settings.spec.ts tests/e2e/sync-settings.spec.ts`。
 
 原 desktop regression 的截图也放入 `.local/preview/material-expressive/regression`，不再写旧版本号的 release 子目录。测试只验证浏览器预览，不能代替实际 Android / Electron / 三端打包与设备体验。用户审阅前不运行构建、不发版、不安装；客户端与中心版本均维持 0.5.20 / 0.2.17。

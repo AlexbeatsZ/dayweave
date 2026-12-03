@@ -3,16 +3,19 @@ import '../timelog/scoped.css';
 import { store, useStore } from '../store';
 import { finishTimer, duration, liveSpans, formatDuration } from '../timelog/domain';
 import { useState } from 'react';
+import type { GoalsPage } from '../timelog/components/Goals';
 export function TimeLog({
   page,
   onPageChange,
   initialDate,
   filter,
+  goalsPage,
 }: {
   page: TimePage;
   onPageChange: (page: RecordPage) => void;
   initialDate?: string;
   filter?: { activityId?: string; tag?: string };
+  goalsPage?: GoalsPage;
 }) {
   const { data } = useStore();
   const [error, setError] = useState('');
@@ -67,6 +70,7 @@ export function TimeLog({
         onPageChange={onPageChange}
         initialDate={initialDate}
         filter={filter}
+        goalsPage={goalsPage}
       />
     </div>
   );

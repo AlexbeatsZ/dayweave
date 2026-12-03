@@ -27,7 +27,7 @@ import { Dialog } from './components/Dialog';
 import { Editor, type EditTarget } from './components/Editor';
 import { FloatingAdd } from '../phone/Navigation';
 import { TimelineEntries } from './components/TimelineEntries';
-import { Goals } from './components/Goals';
+import { Goals, type GoalsPage } from './components/Goals';
 import { useTimelineDays } from '../phone/useTimelineDays';
 import { TimerPanel } from './components/TimerPanel';
 import { DateNavigator } from '../phone/DateNavigator';
@@ -43,11 +43,13 @@ export default function Workspace({
   onPageChange,
   initialDate,
   filter,
+  goalsPage = 'active',
 }: {
   page: TimePage;
   onPageChange: (page: RecordPage) => void;
   initialDate?: string;
   filter?: { activityId?: string; tag?: string };
+  goalsPage?: GoalsPage;
 }) {
   const { data, loaded } = useStore();
   const state = data.timelog;
@@ -377,12 +379,33 @@ export default function Workspace({
           )}
           {page === 'goals' && (
             <>
-              <FloatingAdd label="添加目标" onClick={() => setEditor({ kind: 'goal' })} />
+              {goalsPage === 'active' && (
+                <FloatingAdd label="添加目标" onClick={() => setEditor({ kind: 'goal' })} />
+              )}
               <Goals
+                page={goalsPage}
                 state={state}
                 tasks={data.tasks}
                 date={dayKey(now)}
                 now={now}
+                archive={(goal, archived) => {
+                  void commit(
+                    (current) => {
+                      const latest = current.goals.find((row) => row.id === goal.id);
+                      if (latest?.updatedAt !== goal.updatedAt)
+                        throw new Error('目标已更新，请重新打开。');
+                      return {
+                        ...current,
+                        goals: current.goals.map((row) =>
+                          row.id === goal.id
+                            ? { ...row, archived, updatedAt: timestamp(row.updatedAt) }
+                            : row,
+                        ),
+                      };
+                    },
+                    archived ? '目标已归档' : '目标已恢复',
+                  );
+                }}
                 review={(ruleId, date, counter, step = 1) =>
                   commit(
                     (current) => countBehavior(current, ruleId, date, counter, Date.now(), step),

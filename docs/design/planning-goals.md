@@ -11,7 +11,7 @@ POST /timelog/goals/{id}/count 使用原 countBehavior，counter 为 trigger/act
 - 一天从凌晨 4 点开始：00:00–04:00 的计时、完成和计划都算前一天。
 - 日计划可以分组（如"午饭前""开会前""睡前"），分组属于某一天的计划，可带持续时间和截止时刻。分组只出现在待办的日计划里，不进入记录页或时间线。
 - AI 早上排计划时直接创建分组并给出任务预计时长；定时任务、习惯统计不做主页展示。任务时长依据任务的 `estimatedMinutes` 与关联记录的实际用时，由模型自己分析。
-- 目标可以分组；评估方式只有三种：自动（计时）、绑定待办、手动勾选。手动勾选可由 AI 直接代勾，不需要用户确认。
+- 目标可以分组；判定方式包含自动计时、绑定待办、手动勾选、行为规则和自动化脚本，另有完全不参与判定的经验文本。手动勾选可由 AI 直接代勾，不需要用户确认。
 - 周期结束后再判定，规则沿用 `goalStatus`：进行中只显示进度。
 
 ## 日界线
@@ -53,6 +53,10 @@ type PlanGroup = {
 
 ## 目标
 
+2026-12-02：目标用于养成尚未形成的习惯，主页面分为“进行”和“完成”。默认展示未归档目标；用户手动归档后进入完成，可恢复进行。某天/某周达标和目标归档是两件独立的事，不能因当期达标自动移走目标。编辑已归档目标保留归档状态，完成页不提供新增、计数或勾选。
+
+判定方式新增“经验”（`kind: experience`）：保存标题、分组和多行 `description`（最多 10000 字符），不保存周期，不显示进度/达成状态，不参与上期统计、热力图、`ctx.goals()` 或脚本数据变更戳。经验同样可以归档与恢复。目标页底部的周期/排序小字已移除。
+
 2026-12-02：目标在共享主导航中独立成页，位置为记录之后、安排之前，记录页不再提供目标子标签。页面拆分复用原 `timelog.goals`、目标卡片、编辑器与事务，没有数据迁移；目标及行为计数的 REST / OpenAPI / CLI / 无头契约继续沿用本文件的 AI 接口。
 
 `Goal` 增加 `group` 与 `kind`，旧目标读取时补 `group: null`、`kind: 'time'`：
@@ -63,6 +67,7 @@ type PlanGroup = {
 | `tasks`（绑定待办）        | `taskTag`                                       | dates 中存在该周期业务日、带此标签、未删除的任务全部完成，且至少有一件 |
 | `manual`（手动）           | `checks`                                        | `checks[周期键].done === true`                                         |
 | `script`（自动化脚本）     | `scriptId`、`params`                            | 同步中心执行脚本并同步结果，见 goal-scripts.md                         |
+| `experience`（经验） | `text` | 无周期、无判定，仅展示文字 |
 | `behaviorRule`（行为规则） | `trigger`、`action`                             | 每日记录本人选择的回顾结果，`met` 始终为 null                          |
 
 - 计时目标的 `rules`（用户 2026-11-04 设计）：`{ activities: string[]; tags: string[]; excludeTags: string[] }[]`，至少一条，最多 20 条。记录满足任一规则即计入（同一时间只算一次）；规则内所选活动任选其一（空为任意活动），`tags` 必须全部带上，`excludeTags` 一个都不能带。“带 #a 或 #b”写成两条规则，因此不设任一/全部开关；只排除 #x 的规则表示所有不带 #x 的记录（含无标签）。旧数据的 `activityId` 读取时转成单条规则；API 仍接受 `activityId` 作为单活动简写，`rules` 整体替换。删除活动时去掉各规则里的它；只指定了它的规则删除，目标没有规则时随活动删除。编辑器每条规则一张卡片：活动块多选，标签块点一下“包含”、再点“排除”、第三下恢复，附规则摘要与“今天已匹配”。
@@ -95,3 +100,9 @@ type PlanGroup = {
 ## 兼容与发布
 
 新增字段要求 ROG 中心、三台桌面与两台 Android 同时升级，与以往 schema 扩展相同（见 sync.md）。顺序：Dayweave 发布并五端升级 → 在设置中把日界线改为 04:00 → 部署 AI Decision 的 Node/控制器改动与 `settlement.yaml`。旧客户端在升级前不能编辑新字段。
+
+## 目标生命周期接口（OpenAPI 2.11.0）
+
+`POST /timelog/goals` 使用 `kind: experience` 与 `description` 创建经验；`PATCH /timelog/goals/{id}` 携带 `expectedUpdatedAt` 和 `archived: true/false` 归档/恢复，省略 archived 保持原状态。`GET /timelog/goals?status=active|completed|all` 筛选进行/完成/全部，缺省 all 保持原查询兼容。经验读取的 periodKey/progress/target/met 为 null；`/context.goals` 的经验 current/previous 为 null，已归档目标不进入规划上下文。CLI 沿用原通用请求入口，真实 loopback API/CLI 流程已覆盖创建、归档、编辑、恢复与落盘。新 kind 需中心与客户端配套升级，先升级中心，旧版本不能编辑经验。
+
+所有目标类型统一提供短标题 `name` 与独立多行介绍 `description`（最多 10000 字符），编辑器按待办的标题/具体内容分开输入。省略介绍兼容旧目标；PATCH 省略保留、空字符串清空。卡片标题与正文分开，普通目标介绍最多预览三行，完整内容在同一个编辑器中查看；经验使用整行文本卡片。

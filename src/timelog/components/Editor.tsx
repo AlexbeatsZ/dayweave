@@ -9,6 +9,7 @@ import {
   type RecordRule,
   goalTargetText,
   MAX_BEHAVIOR_TEXT,
+  MAX_GOAL_DESCRIPTION,
   newId,
   parseGoalTarget,
   timestamp,
@@ -64,7 +65,7 @@ export function Editor({
   const [scriptParams, setScriptParams] = useState<Record<string, ScriptParam>>(
     editedScriptGoal?.params ?? {},
   );
-  const [goalPeriod, setGoalPeriod] = useState<Goal['period']>(
+  const [goalPeriod, setGoalPeriod] = useState<NonNullable<Goal['period']>>(
     target.kind === 'goal' ? (target.goal?.period ?? 'day') : 'day',
   );
   const goalGroups = [...new Set(state.goals.flatMap((goal) => (goal.group ? [goal.group] : [])))];
@@ -195,16 +196,21 @@ export function Editor({
             id: previous?.id || newId(),
             name: text('name'),
             ...(group ? { group } : {}),
-            period: goalPeriod,
-            archived: false,
+            description: text('description'),
+            ...(existing?.taskId ? { taskId: existing.taskId } : {}),
+            archived: existing?.archived ?? false,
             ...(existing?.order === undefined ? {} : { order: existing.order }),
             updatedAt: timestamp(existing?.updatedAt),
           };
+          const periodic = { ...base, period: goalPeriod };
           let next: Goal;
           switch (goalKind) {
+            case 'experience':
+              next = { ...base, kind: goalKind };
+              break;
             case 'behaviorRule':
               next = {
-                ...base,
+                ...periodic,
                 kind: goalKind,
                 period: 'day',
                 trigger: text('trigger'),
@@ -214,20 +220,20 @@ export function Editor({
             case 'script':
               if (!current.scripts?.some((row) => row.id === scriptId))
                 throw new Error('请选择或新建一个脚本。');
-              next = { ...base, kind: goalKind, scriptId, params: scriptParams };
+              next = { ...periodic, kind: goalKind, scriptId, params: scriptParams };
               break;
             case 'tasks':
-              next = { ...base, kind: goalKind, taskTag: text('taskTag').replace(/^#+/, '') };
+              next = { ...periodic, kind: goalKind, taskTag: text('taskTag').replace(/^#+/, '') };
               break;
             case 'manual':
               next = {
-                ...base,
+                ...periodic,
                 kind: goalKind,
                 checks: existing?.kind === 'manual' ? existing.checks : {},
               };
               break;
             case 'time':
-              next = { ...base, rules, ...parseGoalTarget(text('target')) };
+              next = { ...periodic, rules, ...parseGoalTarget(text('target')) };
               break;
           }
           return {
@@ -450,7 +456,18 @@ export function Editor({
               目标名称
               <input name="name" defaultValue={target.goal?.name} maxLength={80} required />
             </label>
-            <div className="form-columns">
+            <label>
+              介绍
+              <textarea
+                name="description"
+                aria-label="介绍"
+                rows={4}
+                maxLength={MAX_GOAL_DESCRIPTION}
+                defaultValue={target.goal?.description}
+                placeholder="补充说明和具体内容"
+              />
+            </label>
+            <div className={goalKind === 'experience' ? undefined : 'form-columns'}>
               <label>
                 分组
                 <input
@@ -466,19 +483,23 @@ export function Editor({
                   ))}
                 </datalist>
               </label>
-              <label>
-                周期
-                <select
-                  name="period"
-                  aria-label="周期"
-                  value={goalKind === 'behaviorRule' ? 'day' : goalPeriod}
-                  disabled={goalKind === 'behaviorRule'}
-                  onChange={(event) => setGoalPeriod(event.target.value as Goal['period'])}
-                >
-                  <option value="day">每日</option>
-                  <option value="week">每周</option>
-                </select>
-              </label>
+              {goalKind !== 'experience' && (
+                <label>
+                  周期
+                  <select
+                    name="period"
+                    aria-label="周期"
+                    value={goalKind === 'behaviorRule' ? 'day' : goalPeriod}
+                    disabled={goalKind === 'behaviorRule'}
+                    onChange={(event) =>
+                      setGoalPeriod(event.target.value as NonNullable<Goal['period']>)
+                    }
+                  >
+                    <option value="day">每日</option>
+                    <option value="week">每周</option>
+                  </select>
+                </label>
+              )}
             </div>
             <label>
               判定方式
@@ -492,6 +513,7 @@ export function Editor({
                 <option value="manual">手动勾选</option>
                 <option value="behaviorRule">行为规则</option>
                 <option value="script">自动化脚本</option>
+                <option value="experience">经验</option>
               </select>
             </label>
             {goalKind === 'time' && (
@@ -587,9 +609,9 @@ export function Editor({
                 </label>
                 <p className="muted">每日回顾，结算后只可查看。</p>
               </>
-            ) : (
+            ) : goalKind !== 'experience' ? (
               <p className="muted">周期结束后才判定是否达成。</p>
-            )}
+            ) : null}
           </>
         )}
         {error && (

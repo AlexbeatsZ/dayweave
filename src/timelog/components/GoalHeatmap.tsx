@@ -58,7 +58,12 @@ export function GoalHeatmaps({
     const firstRecord = Math.min(
       ...state.records.filter((row) => !row.deletedAt).map((row) => row.spans[0].start),
     );
-    return sortGoals(state.goals.filter((goal) => !goal.archived)).map((goal) => {
+    return sortGoals(
+      state.goals.filter(
+        (goal): goal is Exclude<Goal, { kind: 'experience' }> =>
+          !goal.archived && goal.kind !== 'experience',
+      ),
+    ).map((goal) => {
       const last = goalPeriodKey(goal, date);
       const count = CELLS[goal.period];
       const step = goal.period === 'week' ? 7 : 1;
