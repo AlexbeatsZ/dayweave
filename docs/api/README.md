@@ -1,5 +1,7 @@
 # 时织 AI 接口与 ROG 接入
 
+2026-12-02 源码 OpenAPI 2.10.0：任务查询统一沿用手动 `order`（原完成/置顶分组保留），不提供日期、难度或优先级排序；任务 POST/PATCH 不再接受 `priority`。CLI 沿现有任务 PATCH 修改 `order`；旧字段仅兼容读档/同步。
+
 Windows/macOS 程序启动后提供本机 HTTP API；也可使用 Release 的 `Dayweave-AI-tools` 包在 ROG 运行无界面服务。写入与界面共用领域校验、串行事务及原子保存，成功后广播给界面。正计时、倒计时与任务计时共用同一个活动计时器。
 
 ## 连接与鉴权
@@ -28,9 +30,9 @@ node api.mjs GET /timelog/timer
 需要独立 profile 时，服务与 CLI 指定同一目录：
 
 ```powershell
-$env:DAYWEAVE_DATA_DIR = 'C:\Users\Meta\Project\Workspaces\dayweave-data'
+$env:DAYWEAVE_DATA_DIR = 'C:\Users\Meta\AppData\Roaming\Dayweave'
 node headless.mjs
-node api.mjs --profile 'C:\Users\Meta\Project\Workspaces\dayweave-data' GET /context
+node api.mjs --profile 'C:\Users\Meta\AppData\Roaming\Dayweave' GET /context
 ```
 
 远程控制另一台电脑可经 SSH 转发，保留 loopback 与 Bearer 鉴权，例如：
@@ -80,7 +82,7 @@ ssh -N -L 49733:127.0.0.1:49731 meta@192.168.31.214
 
 0.4.0 手机的日计划与周计划按所选日程时区计算，周计划为周一至周日；待办箱仅判断 `dates={}`，与 `listId` 无关。默认清单 ID `inbox` 表示未分组。任务 `order` 保存用户拖动顺序，确认框中的序号由当前可见未完成任务推导，不是永久编号。
 
-清单 `activityId` 显式绑定优先；未配置时默认学习 → 学习、工作 → 实操、生活 → 日常。`POST /tasks/{id}/track` 与界面复用 `startTaskTimer`。清单/活动颜色与 `tagColors.tasks/records` 标签颜色进入完整状态和同步；新建、编辑任务使用同一 UI 保存流程，API 修改也受并发检查约束。
+清单 `activityId` 显式绑定优先。未配置时只有一个可用活动才可省略 `activityId`，有多个则须显式选择。新档案须先通过 `POST /timelog/activities` 创建活动。`POST /tasks/{id}/track` 与界面复用 `startTaskTimer`。清单/活动颜色与 `tagColors.tasks/records` 标签颜色进入完整状态和同步；新建、编辑任务使用同一 UI 保存流程，API 修改也受并发检查约束。
 
 `POST /time-records` 只需 `{"startAt":<epochMs>}`，可附 `activityId/taskId/note/tags`。未给 `endAt` 或为 null 时正计时；未来的 `endAt` 保存为 `plannedEndAt` 并开始倒计时；过去的 `endAt` 创建已结束记录。`POST /time-records/{id}/stop` 可用可选的过去结束时刻结束原记录。
 

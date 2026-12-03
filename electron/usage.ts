@@ -1,4 +1,5 @@
-import { mkdir, readFile, readdir, stat, open, rename } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
+import { writeAtomic } from './files.js';
 import { existsSync, createWriteStream } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -15,35 +16,69 @@ import {
   type UsageQuery,
   type UsageBridge,
 } from '../src/usage/domain.js';
-import type { DesktopSync } from './sync.js';
+import type { StateService, StateSnapshot } from './state-service.js';
+import type { SyncClient } from '../src/sync/client.js';
 
+const FULL_SCAN_MS = 60 * 60_000;
 export class DesktopUsage implements UsageBridge {
   private timer?: ReturnType<typeof setInterval>;
   private initialSync?: ReturnType<typeof setImmediate>;
   private child?: ChildProcess;
   private running?: Promise<void>;
   private closing = false;
+  private privateCapture = false;
+  private unsubscribeState?: () => void;
+  private collectorChanges: Promise<void> = Promise.resolve();
   private error = '';
   private sourceScans = new Map<string, { checkedAt: number; error: string }>();
+  /** Per-source rowid position; a full pass repeats hourly or when the source shrinks. */
+  private rowCursors = new Map<string, { cursor?: bigint; fullAt: number }>();
   constructor(
     readonly store: UsageStore,
-    readonly syncEngine: DesktopSync,
+    /** Only the pairing identity and transport are needed, not the business-sync engine. */
+    readonly client: SyncClient,
     readonly directory: string,
     readonly binary: string,
     readonly localCapture = true,
-  ) {
-    syncEngine.usage = store;
-    syncEngine.refreshUsage = () => this.sync();
-  }
+    readonly service?: StateService,
+  ) {}
   async initialize(background = true) {
+    if (this.service && this.localCapture) {
+      this.privateCapture = this.privateState(await this.service.snapshot());
+      this.unsubscribeState = this.service.subscribe((snapshot) => {
+        const paused = this.privateState(snapshot);
+        if (paused === this.privateCapture) return;
+        this.privateCapture = paused;
+        this.collectorChanges = this.collectorChanges
+          .then(() => this.applyCollector())
+          .catch((error) => {
+            this.error = String(error);
+          });
+      });
+    }
     await this.applyCollector();
     if (background) this.startBackground();
     return this;
   }
+  private privateState(snapshot: StateSnapshot) {
+    const time = snapshot.state.timelog;
+    const timers = [time.timer, ...(time.conflictedTimers ?? [])];
+    return timers.some(
+      (timer) =>
+        timer &&
+        (timer.plannedEndAt == null ||
+          timer.runningSince == null ||
+          timer.plannedEndAt > Date.now()) &&
+        time.activities.some(
+          (activity) =>
+            activity.id === timer.activityId && ['休息', '娱乐'].includes(activity.name.trim()),
+        ),
+    );
+  }
   startBackground() {
     this.timer = setInterval(() => {
       void this.sync().catch(() => {});
-    }, 15000);
+    }, 30000);
     this.initialSync = setImmediate(() => {
       this.initialSync = undefined;
       void this.sync().catch(() => {});
@@ -63,11 +98,13 @@ export class DesktopUsage implements UsageBridge {
   async status() {
     let capture = !this.localCapture
       ? '服务器模式已禁用本机采集'
-      : this.child
-        ? '正在采集'
-        : this.store.settings().enabled
-          ? '采集不可用'
-          : '未启用';
+      : this.privateCapture
+        ? '休息或娱乐计时中，采集已暂停'
+        : this.child
+          ? '正在采集'
+          : this.store.settings().enabled
+            ? '采集不可用'
+            : '未启用';
     let error = this.error;
     if (this.child)
       try {
@@ -92,7 +129,7 @@ export class DesktopUsage implements UsageBridge {
       : await this.store.statusAsync(() => this.closing);
     return {
       ...status,
-      pending: this.syncEngine.client.config.hub ? 0 : status.pending,
+      pending: this.client.config.hub ? 0 : status.pending,
       capture,
       error,
       permissionRequired: process.platform === 'darwin' && capture === '请在系统设置中授权辅助功能',
@@ -133,7 +170,7 @@ export class DesktopUsage implements UsageBridge {
     if (!this.localCapture) return;
     const settings = this.store.settings();
     const collector = path.join(this.directory, 'collector');
-    if (!settings.enabled) {
+    if (!settings.enabled || this.privateCapture) {
       await this.stopCollector();
       return;
     }
@@ -157,13 +194,14 @@ export class DesktopUsage implements UsageBridge {
     const content = JSON.stringify({
       ...config,
       device: {
-        id: this.syncEngine.client.config.deviceId,
+        id: this.client.config.deviceId,
         name: os.hostname(),
         platform: process.platform,
       },
       enabled: true,
       screenshot_interval: settings.sampleSeconds,
       idle_threshold_minutes: settings.idleMinutes,
+      observe_foreground_input: true,
       server_url: null,
       token: null,
       browser_enabled: settings.browser,
@@ -176,14 +214,7 @@ export class DesktopUsage implements UsageBridge {
         app_rules: [],
       },
     });
-    const handle = await open(file + '.tmp', 'w', 0o600);
-    try {
-      await handle.writeFile(content);
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    await rename(file + '.tmp', file);
+    await writeAtomic(file, content);
     if (this.child || this.closing) return;
     const log = createWriteStream(path.join(collector, 'collector.log'), {
       flags: 'a',
@@ -212,6 +243,7 @@ export class DesktopUsage implements UsageBridge {
   }
   private async importWorkReview(file: string) {
     if (!existsSync(file)) return;
+    const ownCollector = file === path.join(this.directory, 'collector', 'agent.db');
     const database = new DatabaseSync(file, { readOnly: true });
     try {
       const definition = database
@@ -238,14 +270,27 @@ export class DesktopUsage implements UsageBridge {
           .all()
           .map((device) => [String(device.id), device]),
       );
-      let cursor: bigint | undefined,
-        imported = 0;
+      const position = this.rowCursors.get(file) ?? { fullAt: 0 };
+      this.rowCursors.set(file, position);
+      const top = database.prepare('SELECT max(rowid) AS top FROM events');
+      top.setReadBigInts(true);
+      const last = top.get()?.top as bigint | null | undefined;
+      // VACUUM or a replaced source renumbers rows below the cursor; rescan it from the start.
+      if (
+        position.cursor !== undefined &&
+        (last == null || last < position.cursor || Date.now() - position.fullAt > FULL_SCAN_MS)
+      )
+        position.cursor = undefined;
+      if (position.cursor === undefined) position.fullAt = Date.now();
+      let imported = 0;
       while (!this.closing && imported < 2000) {
+        const cursor = position.cursor;
         const rows = cursor === undefined ? firstPage.all() : page.all(cursor);
         if (!rows.length) break;
         const events = rows.flatMap((row) => {
           if (exists.get(`work-review:${row.device_id}:${row.id}`)) return [];
           const data = JSON.parse(String(row.payload));
+          if (ownCollector && data.input_state !== undefined) return [];
           const device = devices.get(data.device_id);
           return parseUsageImport({
             ...data,
@@ -255,35 +300,44 @@ export class DesktopUsage implements UsageBridge {
         });
         this.store.importMissing(events);
         imported += events.length;
-        cursor = rows.at(-1)!.cursor as bigint;
+        position.cursor = rows.at(-1)!.cursor as bigint;
         await yieldToIO();
       }
-      if (file === path.join(this.directory, 'collector', 'agent.db') && !this.closing) {
+      if (ownCollector && !this.closing) {
         const local = new DatabaseSync(file);
         try {
           const pending = local.prepare(
-            'SELECT rowid AS cursor,id,device_id,synced FROM events WHERE rowid>? ORDER BY rowid LIMIT 200',
+            'SELECT rowid AS cursor,id,device_id,payload,duration FROM events WHERE synced=0 AND rowid>? ORDER BY rowid LIMIT 200',
           );
           const firstPending = local.prepare(
-            'SELECT rowid AS cursor,id,device_id,synced FROM events ORDER BY rowid LIMIT 200',
+            'SELECT rowid AS cursor,id,device_id,payload,duration FROM events WHERE synced=0 ORDER BY rowid LIMIT 200',
           );
           pending.setReadBigInts(true);
           firstPending.setReadBigInts(true);
           const acknowledge = local.prepare(
-            'UPDATE events SET synced=1 WHERE device_id=? AND id=? AND synced=0',
+            'UPDATE events SET synced=1 WHERE device_id=? AND id=? AND duration=? AND synced=0',
           );
           let next: bigint | undefined;
           while (!this.closing) {
             const rows = next === undefined ? firstPending.all() : pending.all(next);
             if (!rows.length) break;
+            const revisions = rows.flatMap((row) => {
+              const data = JSON.parse(String(row.payload));
+              if (data.input_state === undefined) return [];
+              const device = devices.get(data.device_id);
+              return parseUsageImport({
+                ...data,
+                device_name: device?.name ?? os.hostname(),
+                platform: device?.platform ?? process.platform,
+              });
+            });
+            this.store.import(revisions);
             local.exec('BEGIN IMMEDIATE');
             try {
-              for (const row of rows)
-                if (
-                  Number(row.synced) === 0 &&
-                  exists.get(`work-review:${row.device_id}:${row.id}`)
-                )
-                  acknowledge.run(row.device_id, row.id);
+              for (const row of rows) {
+                if (exists.get(`work-review:${row.device_id}:${row.id}`))
+                  acknowledge.run(row.device_id, row.id, row.duration);
+              }
               local.exec('COMMIT');
             } catch (error) {
               local.exec('ROLLBACK');
@@ -361,7 +415,7 @@ export class DesktopUsage implements UsageBridge {
         await scan(sources['work-review'], () => this.importWorkReview(sources['work-review']));
       if (sources.activitywatch)
         await scan(sources.activitywatch, () => this.importActivityWatch(sources.activitywatch));
-      if (!this.closing) await syncUsage(this.syncEngine.client, this.store);
+      if (!this.closing) await syncUsage(this.client, this.store);
       if (failures.length) throw new Error(failures.join('; '));
       if (this.error.startsWith('同步或载入失败')) this.error = '';
     })()
@@ -375,6 +429,8 @@ export class DesktopUsage implements UsageBridge {
     return this.running;
   }
   async close() {
+    this.unsubscribeState?.();
+    await this.collectorChanges;
     this.stopBackground();
     await this.stopCollector();
     await this.running?.catch(() => {});

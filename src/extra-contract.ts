@@ -19,6 +19,25 @@ const op = (summary: string, schema?: unknown) => ({
   ...(schema ? { requestBody: input(schema) } : {}),
 });
 const free = { type: 'object', additionalProperties: true };
+const goalInput = {
+  ...free,
+  properties: {
+    name: { type: 'string', minLength: 1, maxLength: 80 },
+    kind: {
+      type: 'string',
+      enum: ['time', 'tasks', 'manual', 'behaviorRule', 'script', 'experience'],
+    },
+    group: { type: 'string', nullable: true, maxLength: 80 },
+    period: { type: 'string', enum: ['day', 'week'], description: '经验没有周期，不填写此字段' },
+    description: {
+      type: 'string',
+      maxLength: 10000,
+      description: '所有目标的介绍/具体内容，与简短 name 标题分开；经验不参与判定',
+    },
+    archived: { type: 'boolean', description: 'true 进入完成视图，false 恢复进行；省略保留现状' },
+    expectedUpdatedAt: { type: 'number', description: 'PATCH 必填，旧版本返回 409' },
+  },
+};
 const id = [{ in: 'path', name: 'id', required: true, schema: { type: 'string' } }];
 const taskLink = {
   type: ['string', 'null'],
@@ -49,6 +68,52 @@ export const extraPaths: Record<string, unknown> = {
   '/sync/invite': { post: op('在已开启的中心生成单次五分钟配对邀请；邀请含密钥') },
   '/sync/hub': { post: op('开启本机局域网同步中心') },
   '/sync/now': { post: op('立即同步本机修改') },
+  '/timelog/scripts': {
+    get: op('读取脚本库'),
+    post: op('新建或导入脚本，name/code 和可选 id/order', free),
+  },
+  '/timelog/scripts/{id}': {
+    get: { ...op('读取原脚本'), parameters: id },
+    patch: { ...op('修改脚本，expectedUpdatedAt 必填', free), parameters: id },
+    delete: { ...op('删除未被目标引用的脚本，expectedUpdatedAt 必填', free), parameters: id },
+  },
+  '/timelog/scripts/inspect': {
+    post: op('用原 QuickJS 引擎检查代码和参数元数据', {
+      type: 'object',
+      required: ['code'],
+      properties: { code: { type: 'string', maxLength: 200000 } },
+    }),
+  },
+  '/timelog/scripts/test': {
+    post: op('用原 QuickJS 引擎、当前业务数据和自动记录试运行，仅读取', {
+      type: 'object',
+      required: ['code', 'date'],
+      properties: {
+        code: { type: 'string', maxLength: 200000 },
+        date: { type: 'string', format: 'date' },
+        period: { type: 'string', enum: ['day', 'week'], default: 'day' },
+        params: free,
+      },
+    }),
+  },
+  '/timelog/goals/{id}/count': {
+    post: {
+      ...op('行为触发/执行计数及撤销，复用客户端当天回顾动作', {
+        type: 'object',
+        required: ['expectedUpdatedAt', 'counter'],
+        additionalProperties: false,
+        properties: {
+          expectedUpdatedAt: { type: ['number', 'null'] },
+          counter: { type: 'string', enum: ['trigger', 'action'] },
+          step: { type: 'integer', enum: [1, -1], default: 1 },
+        },
+      }),
+      parameters: [
+        ...id,
+        { in: 'query', name: 'date', schema: { type: 'string', format: 'date' } },
+      ],
+    },
+  },
   '/time-records': {
     get: op('统一时间记录；endAt=null 表示未结束，plannedEndAt 为倒计时截止；最近 1000 条'),
     post: op('只给 startAt 即正向计时；未来 endAt 开始倒计时；过去 endAt 创建结束记录', {
@@ -85,7 +150,12 @@ export const extraPaths: Record<string, unknown> = {
     parameters: id,
     post: op('从任务开始正向计时，与现有时间线共用计时器', {
       type: 'object',
-      properties: { activityId: { type: 'string' } },
+      properties: {
+        activityId: {
+          type: 'string',
+          description: '当前活动 ID。没有清单绑定且有多个可用活动时必填。',
+        },
+      },
     }),
   },
   '/schedule': {
@@ -158,7 +228,7 @@ export const extraPaths: Record<string, unknown> = {
     patch: op('修改单次课程实例', free),
     delete: op('删除单次课程实例'),
   },
-  '/timelog/activities': { get: op('读取活动'), post: op('创建活动', free) },
+  '/timelog/activities': { get: op('读取当前可用活动'), post: op('创建活动', free) },
   '/timelog/activities/{id}': {
     parameters: id,
     get: op('读取活动'),
@@ -291,11 +361,24 @@ export const extraPaths: Record<string, unknown> = {
   },
   '/timelog/timeline': { get: op('按日程时区展开时间线，date=YYYY-MM-DD') },
   '/timelog/stats': { get: op('记录统计，date=YYYY-MM-DD') },
-  '/timelog/goals': { get: op('读取目标'), post: op('创建目标', free) },
+  '/timelog/goals': {
+    get: {
+      ...op('读取目标；经验的 periodKey/progress/target/met 为 null，不参与判定'),
+      parameters: [
+        {
+          in: 'query',
+          name: 'status',
+          schema: { type: 'string', enum: ['all', 'active', 'completed'], default: 'all' },
+          description: 'active 为进行，completed 为已归档；归档与当期达标独立',
+        },
+      ],
+    },
+    post: op('创建目标；kind=experience 保存标题 name 和介绍 description，无周期及判定', goalInput),
+  },
   '/timelog/goals/{id}': {
     parameters: id,
-    get: op('读取目标'),
-    patch: op('更新目标，需 expectedUpdatedAt', free),
+    get: op('读取目标，行为规则按 date 返回 review 或 null'),
+    patch: op('更新/归档/恢复目标，需 expectedUpdatedAt；archived 省略保留现状', goalInput),
     delete: op('删除目标，需 expectedUpdatedAt', free),
   },
   '/timelog/backup': { get: op('导出兼容 Open Timelog 的备份') },

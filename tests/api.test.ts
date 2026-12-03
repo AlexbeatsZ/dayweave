@@ -5,13 +5,239 @@ import path from 'node:path';
 import os from 'node:os';
 import { FileStore } from '../electron/storage';
 import { StateService } from '../electron/state-service';
-import { request as httpRequest } from 'node:http';
+import { request as httpRequest, Server } from 'node:http';
 import { startApi } from '../electron/api';
+import { Runtime } from '../electron/headless-runtime';
 import { applyDelta, diffState, StateConflict } from '../src/state-delta';
 import { emptyState, newTask, now } from '../src/model';
 
+test('headless usage API uses native storage and keeps deleted activities unavailable', async () => {
+  const base = path.join(os.tmpdir(), '.agents');
+  await mkdir(base, { recursive: true });
+  const directory = await mkdtemp(path.join(base, 'dayweave-native-api-'));
+  const runtime = await Runtime.open({
+    directory,
+    apiPort: 0,
+    discovery: false,
+    server: { version: 'test', appVersion: 'test', sourceCommit: 'test' },
+  });
+  try {
+    await runtime.start(true);
+    const info = runtime.api!.info;
+    const request = (method: string, route: string, body?: unknown) =>
+      fetch(info.url + route, {
+        method,
+        headers: { Authorization: `Bearer ${info.token}`, 'Content-Type': 'application/json' },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const event = {
+      id: 'observed',
+      deviceId: 'phone',
+      deviceName: 'Phone',
+      platform: 'android',
+      source: 'dayweave',
+      kind: 'app',
+      app: 'Reader',
+      start: 1000,
+      end: 2000,
+      revision: 1,
+    };
+    const imported = await request('POST', '/usage/import', [event]);
+    assert.equal(imported.status, 200);
+    assert.equal((await imported.json()).data.imported, 1);
+    const queried = await request('POST', '/usage/query', { start: 0, end: 3000, limit: 1 });
+    assert.deepEqual(
+      (await queried.json()).data.events.map((row: { id: string }) => row.id),
+      ['observed'],
+    );
+    assert.equal(
+      (await (await request('GET', '/usage/status')).json()).data.devices[0].id,
+      'phone',
+    );
+    assert.equal((await (await request('GET', '/usage/applications')).json()).data[0].id, 'Reader');
+    assert.equal((await request('POST', '/usage/query', { start: 3000, end: 0 })).status, 400);
+    assert.equal((await request('PATCH', '/usage/settings', { browser: true })).status, 200);
+    assert.equal((await (await request('GET', '/usage/settings')).json()).data.browser, true);
+    await request('POST', '/usage/import', [{ ...event, deleted: true, revision: 2 }]);
+    assert.equal(
+      (await (await request('POST', '/usage/query', { start: 0, end: 3000 })).json()).data.events
+        .length,
+      0,
+    );
+    await runtime.service.mutate((state) => ({
+      ...state,
+      timelog: {
+        ...state.timelog,
+        activities: [
+          {
+            id: 'meal',
+            name: 'Meal',
+            nature: 'neutral',
+            color: '#4264b2',
+            archived: false,
+            deletedAt: 1,
+            updatedAt: 2,
+          },
+        ],
+      },
+    }));
+    assert.equal((await (await request('GET', '/timelog/activities')).json()).data.items.length, 0);
+    assert.equal(
+      (
+        await request('POST', '/timelog/records', {
+          id: 'rejected',
+          activityId: 'meal',
+          spans: [{ start: 1000, end: 2000 }],
+        })
+      ).status,
+      400,
+    );
+    assert.equal((await runtime.service.snapshot()).state.timelog.records.length, 0);
+    const code =
+      "export const name='Headless'; export default async ctx => ({met:true,progress:1,note:String((await ctx.usage()).length)})";
+    assert.equal((await request('POST', '/timelog/scripts/inspect', { code })).status, 200);
+    const createdScript = await request('POST', '/timelog/scripts', { name: 'Headless', code });
+    assert.equal(createdScript.status, 201);
+    const script = (await createdScript.json()).data;
+    const day = (await (await request('GET', '/context')).json()).data.today;
+    const run = await request('POST', '/timelog/scripts/test', { code, date: day });
+    assert.equal(run.status, 200);
+    assert.equal((await run.json()).data.outcome.met, true);
+    assert.equal(
+      (
+        await request('PATCH', '/timelog/scripts/' + script.id, {
+          name: 'Updated',
+          expectedUpdatedAt: -1,
+        })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await request('PATCH', '/timelog/scripts/' + script.id, {
+          name: 'Updated',
+          expectedUpdatedAt: script.updatedAt,
+        })
+      ).status,
+      200,
+    );
+    const savedScript = (await (await request('GET', '/timelog/scripts/' + script.id)).json()).data;
+    const rule = (
+      await (
+        await request('POST', '/timelog/goals', {
+          name: 'Behavior',
+          kind: 'behaviorRule',
+          period: 'day',
+          trigger: 'Trigger',
+          action: 'Action',
+        })
+      ).json()
+    ).data;
+    const countRoute = '/timelog/goals/' + rule.id + '/count?date=' + day;
+    const counted = await request('POST', countRoute, {
+      counter: 'action',
+      expectedUpdatedAt: null,
+    });
+    assert.equal(counted.status, 200);
+    const review = (await counted.json()).data;
+    assert.equal(review.triggered, 1);
+    assert.equal(review.executed, 1);
+    assert.equal(
+      (await request('POST', countRoute, { counter: 'action', expectedUpdatedAt: null })).status,
+      409,
+    );
+    const undo = await request('POST', countRoute, {
+      counter: 'action',
+      step: -1,
+      expectedUpdatedAt: review.updatedAt,
+    });
+    assert.equal(undo.status, 200);
+    assert.equal((await undo.json()).data, null);
+    assert.equal(
+      (
+        await request('DELETE', '/timelog/scripts/' + script.id, {
+          expectedUpdatedAt: savedScript.updatedAt,
+        })
+      ).status,
+      200,
+    );
+    assert.equal((await (await request('GET', '/timelog/scripts')).json()).data.total, 0);
+    const spec = await (await request('GET', '/openapi.json')).json();
+    for (const route of [
+      '/server/status',
+      '/server/shutdown',
+      '/sync/peers/{id}',
+      '/sync/pair',
+      '/timelog/scripts/test',
+      '/timelog/goals/{id}/count',
+    ])
+      assert.ok(spec.paths[route]);
+    assert.equal(spec.paths['/sync/resolve'], undefined);
+  } finally {
+    await runtime.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('Event CRUD, RRULE and stale writes share the original authenticated state service', async () =>
+  fixture(async ({ request }) => {
+    const created = await request('POST', '/events', {
+      title: '公开报告',
+      date: '2026-11-05',
+      type: 'presentation',
+      periods: [
+        ['08:00', '08:45'],
+        ['08:55', '09:40'],
+      ],
+    });
+    assert.equal(created.status, 200);
+    const etag = created.headers.get('etag')!;
+    const { data: event } = await created.json();
+    assert.match(event.id, /-0$/);
+    const configured = await request('PUT', `/events/${event.id}/recurrence`, {
+      definitions: [
+        {
+          dtstart: '2026-11-05T08:00',
+          rrule: 'FREQ=WEEKLY;INTERVAL=2;COUNT=8',
+          rdate: [],
+          exdate: [],
+          timeZone: 'Asia/Shanghai',
+        },
+      ],
+    });
+    assert.equal(configured.status, 200);
+    assert.equal(
+      (await request('PATCH', `/events/${event.id}`, { location: '旧修改' }, { 'If-Match': etag }))
+        .status,
+      409,
+    );
+    assert.equal(
+      (await request('PATCH', `/events/${event.id}`, { location: '会议室' })).status,
+      200,
+    );
+    assert.equal(
+      (await request('PATCH', `/events/${event.id}?scope=all`, { type: 'exam' })).status,
+      400,
+    );
+    assert.equal(
+      (await request('PATCH', `/events/${event.id}?scope=all&confirm=true`, { type: 'exam' }))
+        .status,
+      200,
+    );
+    const after = await (await request('GET', `/events/${event.id}`)).json();
+    assert.deepEqual(after.data.periods, event.periods);
+    assert.equal(after.data.location, '会议室');
+    assert.equal(after.data.type, 'exam');
+    assert.equal((await request('DELETE', `/events/${event.id}`)).status, 200);
+    const cancelled = await (await request('GET', `/events/${event.id}`)).json();
+    assert.ok(cancelled.data.deletedAt);
+    const tasks = await (await request('GET', '/tasks')).json();
+    assert.equal(tasks.data.total, 0);
+  }));
+
 test('start-only record is a live timer and stopping closes the same record ID', async () =>
   fixture(async ({ request }) => {
+    assert.equal((await request('POST', '/timelog/activities', { name: '专注记录' })).status, 201);
     const startAt = Date.now() - 60000;
     const response = await request('POST', '/time-records', { startAt, note: 'AI 统一计时' });
     assert.equal(response.status, 200);
@@ -87,6 +313,7 @@ test('unified context, timetable writes and stale course revisions share the per
 
 test('task tracking appears in shared timer, survives pause/resume and writes the task-linked record', async () =>
   fixture(async ({ request, service }) => {
+    assert.equal((await request('POST', '/timelog/activities', { name: '任务活动' })).status, 201);
     const { data: task } = await (await request('POST', '/tasks', { title: 'Track this' })).json();
     const response = await request('POST', `/tasks/${task.id}/track`, {});
     assert.equal(response.status, 200);
@@ -389,3 +616,42 @@ test('failed persistence does not publish a state and a later mutation can recov
     assert.equal(broadcasts, 1);
     assert.equal((await service.snapshot()).state.tasks[0].title, 'Saved');
   }));
+
+test('desktop API uses an available port when Windows reserves its default; strict server keeps its port', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'dayweave-reserved-port-'));
+  const service = new StateService(new FileStore(directory));
+  const original = Server.prototype.listen;
+  const reserved = 49731;
+  t.mock.method(
+    Server.prototype,
+    'listen',
+    function (this: Server, ...args: Parameters<typeof original>) {
+      if (Number(args[0]) === reserved) {
+        queueMicrotask(() =>
+          this.emit('error', Object.assign(new Error('reserved by Windows'), { code: 'EACCES' })),
+        );
+        return this;
+      }
+      return original.apply(this, args);
+    },
+  );
+  try {
+    const api = await startApi(service, reserved);
+    try {
+      assert.notEqual(new URL(api.info.url).port, String(reserved));
+      const response = await fetch(api.info.url + '/health', {
+        headers: { Authorization: 'Bearer ' + api.info.token },
+      });
+      assert.equal(response.status, 200);
+      const credentials = JSON.parse(await readFile(path.join(directory, 'api.json'), 'utf8'));
+      assert.equal(credentials.url, api.info.url);
+    } finally {
+      await api.close();
+    }
+    await assert.rejects(startApi(service, reserved, undefined, { strictPort: true }), {
+      code: 'EACCES',
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -1,3 +1,4 @@
+import { stateWithActivities, timelogWithActivities } from './fixtures/activities';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -7,9 +8,9 @@ import { randomUUID } from 'node:crypto';
 import { StateService } from '../electron/state-service';
 import { FileStore } from '../electron/storage';
 import { startApi } from '../electron/api';
-import { emptyState } from '../src/model';
-import { initialState, startTimer, toggleTimer } from '../src/timelog/domain';
+import { startTimer, toggleTimer } from '../src/timelog/domain';
 import { diffState } from '../src/state-delta';
+import { newTask, reorderTasks } from '../src/model';
 import { fromDocument, toDocument } from '../src/sync/document';
 
 test('time writes and AI import reject new overlap atomically, including paused timers', async () =>
@@ -67,7 +68,7 @@ test('time writes and AI import reject new overlap atomically, including paused 
   }));
 
 test('legacy overlap can be read, edited without adding occupancy, and trimmed', async () => {
-  const state = emptyState();
+  const state = stateWithActivities();
   const start = Date.now() - 60_000;
   const record = (id: string, left: number, right: number) => ({
     id,
@@ -129,10 +130,10 @@ async function apiFixture(
       headers?: Record<string, string>,
     ) => Promise<Response>,
   ) => Promise<void>,
-  seed?: ReturnType<typeof emptyState>,
+  seed?: ReturnType<typeof stateWithActivities>,
 ) {
   await fixture(async (service) => {
-    if (seed) await service.restore(seed);
+    await service.restore(seed ?? stateWithActivities());
     const api = await startApi(service, 0);
     try {
       await run(service, (method, route, body, headers = {}) =>
@@ -499,7 +500,7 @@ test('historical record links preserve pause gaps and metadata, allow many recor
     );
     assert.equal(persisted.timelog.records.find((row) => row.id === second.id)?.taskId, task.id);
     assert.deepEqual(persisted.timelog.timer, timer);
-    const synced = fromDocument(toDocument(persisted), emptyState());
+    const synced = fromDocument(toDocument(persisted), stateWithActivities());
     assert.deepEqual(synced.timelog.records, persisted.timelog.records);
     assert.deepEqual(synced.timelog.timer, timer);
   });
@@ -867,7 +868,7 @@ test('StateService schedules exactly one deadline, shifts it across pause and re
   const now = 1792700000000;
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
   await fixture(async (service) => {
-    const initial = await service.snapshot();
+    const initial = await service.restore(stateWithActivities());
     const activityId = initial.state.timelog.activities[0].id;
     await service.mutate((state) => ({
       ...state,
@@ -917,9 +918,9 @@ test('loading a persisted expired countdown finishes at its stored deadline exac
     await service.snapshot();
     service.dispose();
     const now = Date.now();
-    const state = emptyState();
+    const state = stateWithActivities();
     state.timelog = startTimer(
-      initialState(),
+      timelogWithActivities(),
       state.timelog.activities[0].id,
       'Expired while closed',
       now - 120000,
@@ -938,4 +939,54 @@ test('loading a persisted expired countdown finishes at its stored deadline exac
       await restarted.flush();
     }
   });
+});
+
+test('headless task queries preserve manual order across dates, difficulty and legacy priority', async () => {
+  const state = stateWithActivities();
+  const first = newTask('Manual first', {
+    order: 10,
+    dates: { '2026-12-06': null },
+    difficulty: 'easy',
+    priority: 1,
+  });
+  const second = newTask('Manual second', {
+    order: 20,
+    dates: { '2026-12-03': null },
+    difficulty: 'hard',
+    priority: 3,
+  });
+  state.tasks = [second, first];
+  await apiFixture(async (service, request) => {
+    for (const view of ['all', 'upcoming', 'list:inbox']) {
+      const query = view === 'all' ? '&q=Manual' : '';
+      const result = await data(
+        await request('GET', `/tasks?view=${view}&date=2026-12-02${query}`),
+      );
+      assert.deepEqual(
+        result.items.map((row: any) => row.id),
+        [first.id, second.id],
+      );
+    }
+    assert.equal((await request('POST', '/tasks', { title: 'Obsolete', priority: 3 })).status, 400);
+    assert.equal((await request('PATCH', `/tasks/${first.id}`, { priority: 3 })).status, 400);
+    await service.mutate((current) =>
+      reorderTasks(current, [first.id, second.id], second.id, first.id),
+    );
+    const result = await data(await request('GET', '/tasks?view=upcoming&date=2026-12-02'));
+    assert.deepEqual(
+      result.items.map((row: any) => row.id),
+      [second.id, first.id],
+    );
+    const saved = (await new FileStore(service.storage.directory).load()).state;
+    assert.deepEqual(
+      saved.tasks.map((row) => row.priority),
+      [3, 1],
+    );
+    const spec = await (await request('GET', '/openapi.json')).json();
+    assert.equal(spec.components.schemas.Task.properties.priority.deprecated, true);
+    assert.equal(
+      spec.paths['/tasks'].post.requestBody.content['application/json'].schema.properties.priority,
+      undefined,
+    );
+  }, state);
 });

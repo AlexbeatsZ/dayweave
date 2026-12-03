@@ -1,7 +1,8 @@
+import { stateWithActivities } from '../fixtures/activities';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { emptyState, newTask, type AppState } from '../../src/model';
+import { newTask, type AppState } from '../../src/model';
 import { dayKey, dayStart } from '../../src/timelog/domain';
 import { setTimeZone, shiftDay, weekday } from '../../src/timezone';
 
@@ -12,7 +13,7 @@ async function seed(page: Page) {
   // The seeded 01:00–02:30 records are history even when CI runs at night.
   const now = Date.parse('2026-10-23T04:00:00Z');
   await page.clock.setFixedTime(now);
-  const state = emptyState(),
+  const state = stateWithActivities(),
     today = dayKey(now),
     start = dayStart(today);
   state.settings.theme = 'dark';
@@ -156,7 +157,8 @@ async function withinViewport(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const nav = (await mainNav(page).boundingBox())!,
     content = (await page.locator('.phone-content').boundingBox())!;
-  expect(nav.x).toBe(0);
+  expect(nav.x).toBeGreaterThanOrEqual(0);
+  expect(nav.x).toBeLessThanOrEqual(24);
   expect(nav.width).toBeGreaterThanOrEqual(190);
   expect(content.x).toBeGreaterThanOrEqual(nav.width - 1);
   expect(content.width).toBeGreaterThan(400);
@@ -173,7 +175,7 @@ test('permanent desktop navigation and shared pages fit widescreen, 16:10 and co
   await seed(page);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const screenshots = path.resolve('release/desktop-preview-0.4.0');
+  const screenshots = path.resolve('.local/preview/material-expressive/regression');
   await mkdir(screenshots, { recursive: true });
   for (const viewport of [
     { width: 1440, height: 900 },
@@ -184,11 +186,23 @@ test('permanent desktop navigation and shared pages fit widescreen, 16:10 and co
     await page.setViewportSize(viewport);
     await expect(mainNav(page)).toBeVisible();
     await expect(page.getByRole('button', { name: '打开导航', exact: true })).toHaveCount(0);
-    await expect(mainNav(page).locator(':scope > button')).toHaveCount(4);
+    await expect(mainNav(page).locator(':scope > button small')).toHaveText([
+      '待办',
+      '记录',
+      '目标',
+      '安排',
+      '统计',
+    ]);
     await navigate(page, '待办');
     await expect(page.getByRole('complementary', { name: '待办分类', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '新增所属清单', exact: true })).toBeVisible();
     await withinViewport(page);
+    const week = (await page.locator('.phone-week').boundingBox())!;
+    const nextClass = (await page.locator('.next-class.compact').boundingBox())!;
+    const tasks = (await page.locator('.phone-tasks').boundingBox())!;
+    expect(Math.abs(nextClass.x - week.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(nextClass.x - tasks.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(nextClass.width - tasks.width)).toBeLessThanOrEqual(1);
     if (viewport.width === 1440 || viewport.width === 900)
       await page.screenshot({
         path: path.join(screenshots, `tasks-${viewport.width}x${viewport.height}.png`),
@@ -209,7 +223,13 @@ test('permanent desktop navigation and shared pages fit widescreen, 16:10 and co
       await page.screenshot({
         path: path.join(screenshots, `timeline-${viewport.width}x${viewport.height}.png`),
       });
-    await page.getByRole('tab', { name: '目标', exact: true }).click();
+    await navigate(page, '目标');
+    await expect(page.locator('[data-section="goals"]')).toBeVisible();
+    await expect(page.locator('.phone-header h1')).toHaveText('目标');
+    await expect(page.getByRole('tablist', { name: '目标子页面' }).getByRole('tab')).toHaveText([
+      '进行',
+      '完成',
+    ]);
     await expect(page.locator('.goal-card')).toHaveCount(3);
     await expect(page.getByLabel('查看日期', { exact: true })).toHaveCount(0);
     if (viewport.width === 1440 || viewport.width === 900)
@@ -217,9 +237,12 @@ test('permanent desktop navigation and shared pages fit widescreen, 16:10 and co
         path: path.join(screenshots, `goals-${viewport.width}x${viewport.height}.png`),
       });
     await navigate(page, '安排');
-    await page.getByRole('tab', { name: '课程表', exact: true }).click();
-    await expect(page.getByRole('region', { name: '每周课程表', exact: true })).toBeVisible();
-    await expect(page.locator('.timetable-day-heading')).toHaveCount(5);
+    const switchToEvents = page.getByRole('button', { name: '切换到日程', exact: true });
+    if (await switchToEvents.isVisible()) await switchToEvents.click();
+    await expect(page.getByRole('region', { name: '日程安排', exact: true })).toBeVisible();
+    await expect(page.locator('.arrangement-day-heading')).toHaveCount(
+      viewport.width <= 700 ? 7 : 5,
+    );
     await withinViewport(page);
     if (viewport.width === 1920 || viewport.width === 900)
       await page.screenshot({
@@ -370,7 +393,9 @@ test('tab transitions animate shared content and honor reduced motion', async ({
         .getAnimations()
         .map((animation) => animation.effect?.getTiming().duration);
     }, label);
-  expect(await animations('总视图')).toContain(180);
+  const durations = await animations('总视图');
+  expect(durations).toContain(420); // Expressive fast spatial, ζ=.6 / k=800.
+  expect(durations).toContain(149); // Fast effects, ζ=1 / k=3800; opacity never overshoots.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await animations('待办箱')).toEqual([]);
   await expect(page.getByRole('tab', { name: /^待办箱/ })).toHaveAttribute('aria-selected', 'true');

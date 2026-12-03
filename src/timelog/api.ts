@@ -1,8 +1,12 @@
 import { buildTimeline, fillAdjacentGap, lastRecordEnd } from './timeline.js';
 import { TimeOverlap } from './occupancy.js';
+import { ApiError, fail } from '../api-contract.js';
+import { saveGoalScript, removeGoalScript } from './script-library.js';
 import {
   activeActivity,
   adjustTimerStart,
+  behaviorReview,
+  countBehavior,
   deleteActivity,
   dayKey,
   dayRange,
@@ -34,17 +38,6 @@ import {
 
 export type ApiRequest = { method: string; path: string; body?: unknown };
 export type ApiResult = { status: number; body: unknown };
-class ApiError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-const fail = (status: number, message: string): never => {
-  throw new ApiError(status, message);
-};
 type TaskReference = { id: string; deletedAt: string | null };
 /** Validate explicit API links in the same transaction as the record/timer write. */
 export function linkedTaskId(value: unknown, tasks: readonly TaskReference[]) {
@@ -124,7 +117,12 @@ export async function handleApi(
     if (
       segments.length > 4 ||
       segments.length < 2 ||
-      (action && !(segments[1] === 'records' && action === 'fill' && request.method === 'POST'))
+      (action &&
+        !(
+          request.method === 'POST' &&
+          ((segments[1] === 'records' && action === 'fill') ||
+            (segments[1] === 'goals' && action === 'count'))
+        ))
     )
       fail(404, 'Route not found');
     if (segments[0] !== 'v1') return fail(404, 'Unknown API version');
@@ -154,6 +152,14 @@ export async function handleApi(
           },
         };
       if (resource === 'settings' && !itemId) return { status: 200, body: state.settings };
+      if (resource === 'scripts') {
+        const item = itemId && state.scripts?.find((row) => row.id === itemId);
+        if (itemId && !item) fail(404, 'Script not found');
+        return {
+          status: 200,
+          body: item || { items: state.scripts ?? [], total: state.scripts?.length ?? 0 },
+        };
+      }
       if (resource === 'stats' && !itemId) {
         const period = range(url);
         return {
@@ -162,8 +168,8 @@ export async function handleApi(
         };
       }
       if (resource === 'activities') {
-        const items = state.activities.filter((row) => !row.deletedAt);
-        const item = itemId && items.find((row) => row.id === itemId);
+        const items = state.activities.filter(activeActivity);
+        const item = itemId && state.activities.find((row) => row.id === itemId && !row.deletedAt);
         if (itemId && !item) fail(404, 'Activity not found');
         return { status: 200, body: item || { items, total: items.length } };
       }
@@ -205,37 +211,57 @@ export async function handleApi(
       }
       if (resource === 'goals') {
         const date = range(url).date;
+        const view = url.searchParams.get('status') ?? 'all';
+        if (!['all', 'active', 'completed'].includes(view))
+          fail(400, 'status must be all, active or completed');
         const tasks = (await storage.readTasks?.()) ?? [];
-        const items = state.goals.map((goal) => {
-          const status = goalStatus(state, goal, date, Date.now(), tasks);
-          // met stays null until the period has ended. progress/target are minutes for
-          // time goals, completed/due tasks for task goals and 0|1 for manual goals.
-          return {
-            ...goal,
-            kind: goal.kind ?? 'time',
-            periodKey: goalPeriodKey(goal, date),
-            ...(goal.kind === undefined ? { progressMinutes: status.progress } : {}),
-            // Script results come from the hub's distributed results; missing ones read as null.
-            ...(goal.kind === 'script'
-              ? (() => {
-                  const result = scriptResult(state, goal, date);
-                  return {
-                    scriptName:
-                      state.scripts?.find((row) => row.id === goal.scriptId)?.name ?? null,
-                    scriptNote: result?.note ?? null,
-                    scriptError: result?.error ?? null,
-                  };
-                })()
-              : {}),
-            progress: status.progress,
-            target: status.target,
-            settled: status.settled,
-            met: status.met,
-            // Thresholds reached out of stages + final target (1 level for unstaged goals).
-            reached: status.reached,
-            levels: status.levels,
-          };
-        });
+        const items = state.goals
+          .filter((goal) => !!itemId || view === 'all' || goal.archived === (view === 'completed'))
+          .map((goal) => {
+            if (goal.kind === 'experience')
+              return {
+                ...goal,
+                periodKey: null,
+                progress: null,
+                target: null,
+                settled: false,
+                met: null,
+                reached: 0,
+                levels: 0,
+              };
+            const status = goalStatus(state, goal, date, Date.now(), tasks);
+            // met stays null until the period has ended. progress/target are minutes for
+            // time goals, completed/due tasks for task goals and 0|1 for manual goals.
+            return {
+              ...goal,
+              kind: goal.kind ?? 'time',
+              periodKey: goalPeriodKey(goal, date),
+              ...(goal.kind === undefined ? { progressMinutes: status.progress } : {}),
+              ...(goal.kind === 'behaviorRule'
+                ? { review: behaviorReview(state, goal.id, date) }
+                : {}),
+              // Script results come from the hub's distributed results; missing ones read as null.
+              ...(goal.kind === 'script'
+                ? (() => {
+                    const result = scriptResult(state, goal, date);
+                    return {
+                      scriptName:
+                        state.scripts?.find((row) => row.id === goal.scriptId)?.name ?? null,
+                      scriptNote: result?.note ?? null,
+                      ...(result?.segments ? { scriptSegments: result.segments } : {}),
+                      scriptError: result?.error ?? null,
+                    };
+                  })()
+                : {}),
+              progress: status.progress,
+              target: status.target,
+              settled: status.settled,
+              met: status.met,
+              // Thresholds reached out of stages + final target (1 level for unstaged goals).
+              reached: status.reached,
+              levels: status.levels,
+            };
+          });
         const item = itemId && items.find((row) => row.id === itemId);
         if (itemId && !item) fail(404, 'Goal not found');
         return { status: 200, body: item || { items, total: items.length, date } };
@@ -247,6 +273,37 @@ export async function handleApi(
     let result: unknown;
     await mutateState((state, tasks) => {
       const now = Date.now();
+      if (resource === 'scripts') {
+        const previous = itemId ? state.scripts?.find((row) => row.id === itemId) : undefined;
+        if (itemId && !previous) fail(404, 'Script not found');
+        if (previous) expected(body, previous);
+        if (method === 'DELETE' && previous) {
+          const next = removeGoalScript(state, itemId!, previous.updatedAt);
+          result = { deleted: itemId };
+          return next;
+        }
+        if ((!itemId && method !== 'POST') || (itemId && method !== 'PATCH'))
+          fail(405, 'Method not allowed');
+        const id = itemId ?? text(body.id, newId());
+        if (!itemId && state.scripts?.some((row) => row.id === id))
+          fail(409, 'Script already exists');
+        const next = saveGoalScript(
+          state,
+          {
+            id,
+            name: text(body.name, previous?.name),
+            code: text(body.code, previous?.code),
+            ...(body.order !== undefined
+              ? { order: number(body.order) }
+              : previous?.order !== undefined
+                ? { order: previous.order }
+                : {}),
+          },
+          previous?.updatedAt,
+        );
+        result = next.scripts.find((row) => row.id === id);
+        return next;
+      }
       if (resource === 'settings' && !itemId && method === 'PATCH') {
         expected(body, state.settings);
         if (!Array.isArray(body.timerPresets) || body.timerPresets.length > 30)
@@ -440,6 +497,26 @@ export async function handleApi(
         const list = state.goals;
         const previous = itemId ? list.find((row) => row.id === itemId) : undefined;
         if (itemId && !previous) fail(404, 'Entity not found');
+        if (action === 'count' && method === 'POST') {
+          const { date } = range(url);
+          const prior = behaviorReview(state, itemId!, date);
+          if (body.expectedUpdatedAt !== (prior?.updatedAt ?? null))
+            fail(409, 'Behavior count changed. Read the current review before editing.');
+          const counter = body.counter;
+          const step = body.step ?? 1;
+          if (!['trigger', 'action'].includes(String(counter)) || (step !== 1 && step !== -1))
+            fail(400, 'counter must be trigger/action and step must be 1/-1');
+          const next = countBehavior(
+            state,
+            itemId!,
+            date,
+            counter as 'trigger' | 'action',
+            now,
+            step,
+          );
+          result = behaviorReview(next, itemId!, date);
+          return next;
+        }
         if (previous) expected(body, previous);
         if ((!itemId && method !== 'POST') || (itemId && !['PATCH', 'DELETE'].includes(method)))
           fail(405, 'Method not allowed');
@@ -447,11 +524,17 @@ export async function handleApi(
           result = { deleted: itemId };
           return { ...state, goals: state.goals.filter((goal) => goal.id !== itemId) };
         }
-        if (body.archived !== undefined) fail(400, 'Use DELETE to remove a goal');
+        if (
+          body.review !== undefined ||
+          body.reviewStatus !== undefined ||
+          body.behaviorReviews !== undefined
+        )
+          fail(400, 'Behavior reviews can only be confirmed in Dayweave');
         const old = previous as Goal | undefined;
         if (body.check !== undefined) {
           // Manual goals are checked per period by the user or the AI; nothing else changes.
-          if (old?.kind !== 'manual') return fail(400, 'Only manual goals can be checked');
+          if (old?.kind !== 'manual' || old.archived)
+            return fail(400, 'Only active manual goals can be checked');
           const check = object(body.check);
           const day = text(check.period, dayKey(now));
           if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || dayKey(dayRange(day).start) !== day)
@@ -472,31 +555,52 @@ export async function handleApi(
         }
         const kind = text(body.kind, old?.kind ?? 'time');
         const group = body.group === null ? '' : text(body.group, old?.group).trim();
+        const description =
+          body.description === undefined && kind === 'experience' ? body.text : body.description;
         const base = {
           id: previous?.id || newId(),
           name: text(body.name, previous?.name),
+          ...(old?.taskId ? { taskId: old.taskId } : {}),
           ...(group ? { group } : {}),
-          period: text(body.period, old?.period || 'day') as Goal['period'],
-          archived: false,
+          ...(description === undefined && old?.description === undefined
+            ? {}
+            : { description: text(description, old?.description) }),
+          archived: bool(body.archived, old?.archived ?? false),
           ...(old?.order === undefined ? {} : { order: old.order }),
           updatedAt: timestamp(previous?.updatedAt),
         };
+        const periodic = {
+          ...base,
+          period: text(body.period, old?.period || 'day') as NonNullable<Goal['period']>,
+        };
         let item: Goal;
-        if (kind === 'tasks')
+        if (kind === 'experience') item = { ...base, kind };
+        else if (kind === 'tasks')
           item = {
-            ...base,
+            ...periodic,
             kind,
             taskTag: text(body.taskTag, old?.kind === 'tasks' ? old.taskTag : '').trim(),
           };
         else if (kind === 'manual')
-          item = { ...base, kind, checks: old?.kind === 'manual' ? old.checks : {} };
-        else if (kind === 'script') {
+          item = { ...periodic, kind, checks: old?.kind === 'manual' ? old.checks : {} };
+        else if (kind === 'behaviorRule') {
+          const rule = old?.kind === 'behaviorRule' ? old : undefined;
+          const period = text(body.period, rule?.period ?? 'day');
+          if (period !== 'day') return fail(400, 'Behavior rules require a daily period');
+          item = {
+            ...periodic,
+            kind,
+            period,
+            trigger: text(body.trigger, rule?.trigger).trim(),
+            action: text(body.action, rule?.action).trim(),
+          };
+        } else if (kind === 'script') {
           // Scripts live in the app's library; the API only points a goal at one.
           const scriptId = text(body.scriptId, old?.kind === 'script' ? old.scriptId : '');
           if (!state.scripts?.some((row) => row.id === scriptId))
             return fail(400, 'scriptId must name a script in the library');
           item = {
-            ...base,
+            ...periodic,
             kind,
             scriptId,
             params:
@@ -550,12 +654,13 @@ export async function handleApi(
                 ? [{ ...emptyRule(), activities: [text(body.activityId)] }]
                 : (timeGoal?.rules ?? fail(400, 'rules or activityId is required'));
           item = {
-            ...base,
+            ...periodic,
             rules,
             ...target,
             ...(stages.length ? { stages } : {}),
           };
-        } else return fail(400, 'kind must be time, tasks, manual or script');
+        } else
+          return fail(400, 'kind must be time, tasks, manual, behaviorRule, script or experience');
         result = item;
         return {
           ...state,

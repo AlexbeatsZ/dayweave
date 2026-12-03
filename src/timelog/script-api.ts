@@ -7,8 +7,9 @@
 import type { AppState, PlanGroup, Task, TaskList } from '../model.js';
 import { courseOccurrences, type Schedule } from '../schedule.js';
 import { getDayStart, getTimeZone, wallTime } from '../timezone.js';
-import type { UsageEvent } from '../usage/domain.js';
+import type { InputState, UsageEvent } from '../usage/domain.js';
 import {
+  activeActivity,
   clipped,
   dayRange,
   duration,
@@ -68,11 +69,17 @@ export type UsageQuery = RangeQuery & {
   kinds?: ('app' | 'web' | 'unlock' | 'media')[];
   /** Device names or ids. */
   devices?: string[];
+  inputStates?: InputState[];
+  includeForegroundOnly?: boolean;
 };
 /** Largest range one data call may cover; usage is paged from the device database. */
 export const MAX_QUERY_DAYS = 62;
 
-export function scriptPeriod(goal: Pick<Goal, 'period'>, key: string, now: number): ScriptPeriod {
+export function scriptPeriod(
+  goal: { period: 'day' | 'week' },
+  key: string,
+  now: number,
+): ScriptPeriod {
   const first = goalPeriodKey(goal, key);
   const range = goalRange(goal, key);
   const count = goal.period === 'week' ? 7 : 1;
@@ -153,7 +160,7 @@ export function scriptRecords(data: ScriptData, period: ScriptPeriod, query: Rec
 }
 export function scriptActivities(data: ScriptData) {
   return data.timelog.activities
-    .filter((row) => !row.deletedAt)
+    .filter(activeActivity)
     .map(({ id, name, nature, color, archived }) => ({ id, name, nature, color, archived }));
 }
 export function scriptTasks(data: ScriptData, _period: ScriptPeriod, query: TaskQuery = {}) {
@@ -229,10 +236,16 @@ export function scriptClasses(data: ScriptData, period: ScriptPeriod, query: Ran
     end: row.end,
   }));
 }
-/** Statuses of the other (non-script) goals for the same period. */
+/** Statuses of the other graded (non-script) goals for the same period. */
 export function scriptGoals(data: ScriptData, period: ScriptPeriod) {
   return data.timelog.goals
-    .filter((goal) => !goal.archived && goal.kind !== 'script')
+    .filter(
+      (goal) =>
+        !goal.archived &&
+        goal.kind !== 'script' &&
+        goal.kind !== 'behaviorRule' &&
+        goal.kind !== 'experience',
+    )
     .map((goal) => {
       const status = goalStatus(data.timelog, goal, period.key, period.now, data.tasks);
       return {
@@ -257,6 +270,8 @@ export function scriptUsage(events: UsageEvent[], range: Span, query: UsageQuery
     .filter(
       (event) =>
         !event.deleted &&
+        (query.includeForegroundOnly || !event.foregroundOnly) &&
+        (!query.inputStates?.length || query.inputStates.includes(event.inputState ?? 'unknown')) &&
         event.end > range.start &&
         event.start < range.end &&
         (!query.kinds?.length || query.kinds.includes(event.kind)) &&
@@ -275,6 +290,8 @@ export function scriptUsage(events: UsageEvent[], range: Span, query: UsageQuery
       device: event.deviceName,
       deviceId: event.deviceId,
       platform: event.platform,
+      inputState: event.inputState ?? 'unknown',
+      foregroundOnly: event.foregroundOnly === true,
       start: Math.max(event.start, range.start),
       end: Math.min(event.end, range.end),
     }))
@@ -312,7 +329,7 @@ export function scriptHost(
   };
 }
 /** Period keys whose results are kept, oldest first and ending with the current period. */
-export function resultPeriods(goal: Pick<Goal, 'period'>, today: string) {
+export function resultPeriods(goal: { period: 'day' | 'week' }, today: string) {
   const last = goalPeriodKey(goal, today);
   const step = goal.period === 'week' ? 7 : 1;
   const count = RESULT_PERIODS[goal.period];
@@ -323,7 +340,7 @@ export function dataStamp(state: Pick<AppState, 'timelog' | 'tasks' | 'planGroup
   let stamp = 0;
   for (const row of state.timelog.records) stamp = Math.max(stamp, row.updatedAt);
   for (const row of state.timelog.goals)
-    if (row.kind !== 'script') stamp = Math.max(stamp, row.updatedAt);
+    if (row.kind !== 'script' && row.kind !== 'experience') stamp = Math.max(stamp, row.updatedAt);
   for (const row of state.tasks) stamp = Math.max(stamp, Date.parse(row.updatedAt));
   for (const row of state.planGroups) stamp = Math.max(stamp, Date.parse(row.updatedAt));
   return [

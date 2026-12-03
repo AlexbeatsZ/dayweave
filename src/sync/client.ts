@@ -7,11 +7,12 @@ import {
   stable,
   toDocument,
   migrateLegacyDocument,
-  migrateLegacyConflicts,
 } from './document.js';
 import { invitationText } from './invitation.js';
 import type { SyncConfig, SyncReply, SyncState, SyncStatus, SyncStorage } from './types.js';
 
+const SEQUENCE_BLOCK = 1000;
+const LAST_SYNC_PERSIST_MS = 10 * 60_000;
 export class SyncClient {
   config!: SyncConfig;
   error = '';
@@ -21,6 +22,11 @@ export class SyncClient {
   private through?: string;
   private tail: Promise<unknown> = Promise.resolve();
   private inFlight?: Promise<SyncStatus>;
+  /** Last sequence sent. The persisted `config.seq` is a reserved ceiling above it. */
+  private sequence = 0;
+  get sentSequence() {
+    return this.sequence;
+  }
   constructor(
     readonly storage: SyncStorage,
     readonly state: SyncState,
@@ -31,13 +37,19 @@ export class SyncClient {
     const raw = await this.storage.read();
     if (raw !== null) {
       const value = JSON.parse(raw) as SyncConfig;
+      if (!value.arrangementsVersion) {
+        await this.storage.preserve?.(raw, 'sync.before-arrangements.json');
+        value.arrangementsVersion = 1;
+      }
       if (
         value.version !== 1 ||
         typeof value.deviceId !== 'string' ||
-        !Number.isSafeInteger(value.seq) ||
-        !Array.isArray(value.conflicts)
+        !Number.isSafeInteger(value.seq)
       )
         throw new Error('同步配置无法读取，请保留 sync.json 后恢复配对。');
+      // Conflict candidates were dropped: the hub's version now always wins.
+      delete (value as { conflicts?: unknown }).conflicts;
+      delete (value.incoming?.reply as { conflicts?: unknown } | undefined)?.conflicts;
       if (value.endpoints || value.endpoint) {
         value.endpoints = syncEndpoints(value.endpoints ?? [value.endpoint!]);
         value.endpoint = value.endpoints[0];
@@ -47,7 +59,6 @@ export class SyncClient {
           migrated = migrateLegacyDocument(old);
         if (stable(old) !== stable(migrated)) {
           await this.storage.preserve?.(raw);
-          value.conflicts = migrateLegacyConflicts(old, value.conflicts);
           value.base = migrated;
         }
       }
@@ -55,15 +66,11 @@ export class SyncClient {
         await this.storage.preserve?.(raw);
         value.incoming!.sent = migrateLegacyDocument(value.incoming!.sent);
         value.incoming!.reply.state = stateSchema.parse(value.incoming!.reply.state);
-        if (value.incoming!.reply.base) {
-          value.incoming!.reply.conflicts = migrateLegacyConflicts(
-            value.incoming!.reply.base,
-            value.incoming!.reply.conflicts ?? [],
-          );
+        if (value.incoming!.reply.base)
           value.incoming!.reply.base = migrateLegacyDocument(value.incoming!.reply.base);
-        }
       }
       this.config = value;
+      this.sequence = value.seq;
       this.lastSync = value.lastSync;
     } else {
       this.config = {
@@ -72,13 +79,29 @@ export class SyncClient {
         name: this.defaultName,
         enabled: false,
         seq: 0,
-        conflicts: [],
       };
       await this.save();
     }
   }
   save() {
     return this.storage.write(JSON.stringify(this.config));
+  }
+  /**
+   * The hub rejects any sequence it has seen. Reserving blocks keeps every sent value below the
+   * persisted ceiling across crashes without rewriting the whole configuration for each poll.
+   */
+  private async nextSequence() {
+    if (this.sequence >= this.config.seq) {
+      const reserved = this.config.seq;
+      this.config.seq = this.sequence + SEQUENCE_BLOCK;
+      try {
+        await this.save();
+      } catch (error) {
+        this.config.seq = reserved;
+        throw error;
+      }
+    }
+    return ++this.sequence;
   }
   exclusive<T>(run: () => Promise<T>): Promise<T> {
     const task = this.tail.then(run);
@@ -96,7 +119,6 @@ export class SyncClient {
       connected: this.connected,
       lastSync: this.lastSync,
       error: this.error,
-      conflicts: this.config?.conflicts ?? [],
     };
   }
   async readStatus(): Promise<SyncStatus> {
@@ -112,15 +134,13 @@ export class SyncClient {
       return {
         ...status,
         pendingChanges,
-        delivery: status.conflicts.length
-          ? 'conflict'
-          : this.inFlight
-            ? 'syncing'
-            : !status.connected
-              ? 'offline'
-              : pendingChanges
-                ? 'pending'
-                : 'synced',
+        delivery: this.inFlight
+          ? 'syncing'
+          : !status.connected
+            ? 'offline'
+            : pendingChanges
+              ? 'pending'
+              : 'synced',
       };
     } catch (error) {
       return {
@@ -138,31 +158,52 @@ export class SyncClient {
     if (!reply.state || !reply.base || reply.hubId !== config.hubId)
       throw new Error('同步恢复日志无效');
     await this.save();
-    const conflicts = structuredClone(config.conflicts);
     const authoritative = stateSchema.parse(reply.state);
     const received = toDocument(authoritative);
     await this.state.mutate(
       (current) =>
         reconcileTimeOverlaps(
-          overlayNewEdits(sent, toDocument(current), received, conflicts),
+          overlayNewEdits(sent, toDocument(current), received),
           authoritative,
           current,
-          conflicts,
         ),
       authoritative.timelog,
     );
-    for (const conflict of reply.conflicts ?? [])
-      if (!conflicts.some((item) => stable(item) === stable(conflict))) conflicts.push(conflict);
-    const previous = { base: config.base, revision: config.revision, conflicts: config.conflicts };
+    const previous = {
+      base: config.base,
+      revision: config.revision,
+      goalSegmentBaseline: config.goalSegmentBaseline,
+    };
     config.base = reply.base;
     config.revision = reply.revision;
-    config.conflicts = conflicts;
+    config.goalSegmentBaseline = true;
     config.incoming = undefined;
     try {
       await this.save();
     } catch (error) {
       Object.assign(config, previous, { incoming });
       throw error;
+    }
+  }
+  /**
+   * A journal left by an interrupted exchange is replayed first. If it cannot be applied it must
+   * not stop every later exchange: the hub already holds what was sent, so dropping the journal is
+   * the same as a lost receipt, which the next exchange repairs from the unchanged base.
+   */
+  private async replayIncoming() {
+    try {
+      await this.applyIncoming();
+    } catch (error) {
+      const incoming = this.config.incoming;
+      if (!incoming) throw error;
+      await this.storage.preserve?.(JSON.stringify(this.config), 'sync.incoming-failed.json');
+      this.config.incoming = undefined;
+      try {
+        await this.save();
+      } catch (saveError) {
+        this.config.incoming = incoming;
+        throw saveError;
+      }
     }
   }
   pair(invitation: string, endpoint?: string) {
@@ -212,6 +253,7 @@ export class SyncClient {
         incoming: undefined,
         lastSync: undefined,
       };
+      this.sequence = 0;
       await this.save();
       this.error = '';
       this.connected = false;
@@ -230,6 +272,7 @@ export class SyncClient {
     readReply: (response: Envelope) => Promise<T>,
     endpoints = this.config.endpoints ?? (this.config.endpoint ? [this.config.endpoint] : []),
   ): Promise<T> {
+    const failures: string[] = [];
     let lastError: unknown;
     for (const endpoint of endpoints) {
       const body = await createBody();
@@ -239,8 +282,13 @@ export class SyncClient {
         return reply;
       } catch (error) {
         lastError = error;
+        failures.push(
+          `${new URL(endpoint).host}：${error instanceof Error ? error.message : error}`,
+        );
       }
     }
+    // With several entries, name each one; only the last failure hides why the first one failed.
+    if (failures.length > 1) throw new Error(failures.join('；'));
     throw lastError ?? new Error('未填写同步中心地址');
   }
   private exchange() {
@@ -248,32 +296,34 @@ export class SyncClient {
       const c = this.config;
       if (!c.enabled || c.hub || !c.endpoint || !c.key) return this.status();
       try {
-        await this.applyIncoming();
+        await this.replayIncoming();
         const snapshot = (await this.state.snapshot()).state;
         const sent = toDocument(snapshot);
         const dirty = !c.base || stable(sent) !== stable(c.base);
         const through = this.through;
         const request = {
-          protocol: 2,
+          protocol: 3,
+          scriptSegments: true,
           ...(through ? { through } : {}),
           name: c.name,
-          revision: c.revision,
+          // Older baselines filtered out segmented goal results even at the current revision.
+          revision: c.goalSegmentBaseline ? c.revision : undefined,
           ...(dirty ? { state: snapshot, base: c.base ?? {} } : {}),
         };
         // Capture exactly the state sent, so edits during the request remain pending.
         const document = request.state ? toDocument(request.state) : sent;
+        let seq = 0;
         const reply = await this.request(
           '/sync',
           async () => {
-            c.seq++;
-            await this.save();
-            return seal({ ...request, seq: c.seq }, c.key!, '/sync', c.deviceId);
+            seq = await this.nextSequence();
+            return seal({ ...request, seq }, c.key!, '/sync', c.deviceId);
           },
           async (response) => {
             const value = await openEnvelope<SyncReply>(response, c.key!, '/sync:reply');
-            if (value.protocol !== 2)
-              throw new Error('任务模型版本不兼容，请先升级同步中心与所有客户端');
-            if (response.clientId !== c.deviceId || value.hubId !== c.hubId || value.seq !== c.seq)
+            if (value.protocol !== 3)
+              throw new Error('安排模型版本不兼容，请先升级同步中心与所有客户端');
+            if (response.clientId !== c.deviceId || value.hubId !== c.hubId || value.seq !== seq)
               throw new Error('同步响应身份或序号不符');
             return value;
           },
@@ -283,12 +333,19 @@ export class SyncClient {
           await this.applyIncoming();
         }
         if (this.through === through) this.through = undefined;
-        c.revision = reply.revision;
-        c.lastSync = Date.now();
-        await this.save();
+        this.lastSync = Date.now();
+        // An unchanged poll only refreshes the persisted timestamp occasionally.
+        if (
+          c.revision !== reply.revision ||
+          !c.lastSync ||
+          this.lastSync - c.lastSync > LAST_SYNC_PERSIST_MS
+        ) {
+          c.revision = reply.revision;
+          c.lastSync = this.lastSync;
+          await this.save();
+        }
         this.error = '';
         this.connected = true;
-        this.lastSync = c.lastSync;
       } catch (error) {
         this.connected = false;
         this.error = error instanceof Error ? error.message : String(error);
@@ -333,29 +390,16 @@ export class SyncClient {
       return this.status();
     });
   }
-  resolve(index: number, keepLocal: boolean) {
-    return this.exclusive(async () => {
-      const conflict = this.config.conflicts[index];
-      if (!conflict) throw new Error('冲突已处理');
-      if (keepLocal)
-        await this.state.mutate((state) => {
-          const doc = toDocument(state);
-          if (conflict.field === '*') {
-            if (conflict.local === null) delete doc[conflict.key];
-            else doc[conflict.key] = conflict.local as (typeof doc)[string];
-          } else if (doc[conflict.key]) {
-            if (conflict.localPresent === false) delete doc[conflict.key][conflict.field];
-            else doc[conflict.key][conflict.field] = conflict.local;
-          }
-          return fromDocument(doc, state);
-        });
-      this.config.conflicts.splice(index, 1);
-      await this.save();
-      return this.status();
-    });
-  }
 }
 
+/** The user-facing reason for a failed hub response, shared by every transport. */
+export function syncHttpError(status: number) {
+  return status === 401
+    ? '配对已失效，请重新配对'
+    : status === 409
+      ? '同步协议版本不兼容，请升级同步中心与所有客户端'
+      : `同步中心返回 ${status}`;
+}
 export async function fetchEnvelope(endpoint: string, path: string, body: Envelope) {
   const response = await fetch(syncEndpoint(endpoint) + path, {
     method: 'POST',
@@ -364,14 +408,7 @@ export async function fetchEnvelope(endpoint: string, path: string, body: Envelo
     signal: AbortSignal.timeout(12000),
     redirect: 'error',
   });
-  if (!response.ok)
-    throw new Error(
-      response.status === 401
-        ? '配对已失效，请重新配对'
-        : response.status === 409
-          ? '任务模型版本不兼容，请升级同步中心与所有客户端'
-          : `同步中心返回 ${response.status}`,
-    );
+  if (!response.ok) throw new Error(syncHttpError(response.status));
   const text = await response.text();
   if (text.length > 70 * 1024 * 1024) throw new Error('同步消息过大');
   return JSON.parse(text) as Envelope;

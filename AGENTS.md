@@ -2,14 +2,56 @@
 
 Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, timezone-aware courses, Xiaomi/Android widgets and AI API for Windows, Android and macOS.
 
+全部功能均须开放可供 AI 调用的接口，覆盖客户端业务与服务器端管理，并支持在无头模式下执行全部对应操作。新增或修改功能时，同步维护共享领域实现、接口、OpenAPI、CLI 和无头验收。已知缺口列入 Active Work 并持续补齐。项目 `AGENTS.md`、`docs/design/` 和 `docs/log/` 纳入 Git，随对应改动提交并推送到 GitHub。
+
 # Current State
+
+- 2026-11-27 桌面 0.5.21 已发布并原位更新 Mac/OMEN/ROG，配套 Shale 0.1.106。浏览器网址开关开启时采集 Shale 前台网页的标题、网址和时长。Mac 安装后隔离 API 回读通过，保留采集设置和辅助功能权限，重新连接原中心。OMEN 原托盘恢复、UIA 专项通过，锁屏时暂停观察。ROG 桌面保持原关闭状态。详见 docs/log/2026-11.md。
+
+- 2026-12-02 目标生命周期（源码）：目标页分为进行/完成，archived 控制归档/恢复，编辑保留归档状态；当期达标不自动归档。新增无周期、无判定的 experience 多行文本，排除热力图/上期统计/脚本数据，移除页底说明。OpenAPI 2.11.0；268 项 Node 与 19 项相关浏览器流程通过，真实 API/CLI 和同步/delta/落盘已验收。Pixel / M3 设计已获用户确认采用，待本轮完成主分支整合与工作区审查。新类型需先升级中心再更新客户端；尚未部署。
+
+- 2026-12-02 目标独立页面（源码）：共享主导航顺序为待办/记录/目标/安排/统计，手机五等宽底栏、桌面常驻侧栏；记录只保留时间线/计时。目标复用原卡片/编辑/事务/接口，独立页不显示记录筛选和并行计时处理区，全局计时栏保留。24 项目标领域/API 测试及 18 项相关浏览器流程通过，18 张隔离预览已刷新（含 phone-goals-light/dark.png）。排除既有手表 JS 声明错误后前端/Electron 类型通过；完整检查仍受原 TS7016 阻挡。仍为 Material 预览分支，未构建、发版或安装。
+
+- 2026-12-02 排序纠正（源码）：任务只保留手动排序；编辑器优先级、周视图优先级标签/排序/拖动赋值及共享日期/难度排序参数已删除，AI 查询同序。旧 priority 仅兼容读档/同步，任务 POST/PATCH 不再接受；OpenAPI 2.10.0。完成状态与置顶分组沿用。266项Node及3项相关浏览器流程通过；完整类型检查受既有手表JS声明缺失TS7016阻挡，排除该旧测试后前端/Electron类型通过。仍处于 Material 预览分支，未构建、发版或安装。
+
+- 2026-11-26 手表0.2.3/code5已装S4并发布watch-v0.2.3：新增GB保持清醒本机纯振动桥，复用原页面与圆形图标，3次long/去重/过期/取消；11项协议测试通过。须配合GB2026.11.22/code277，GB最终正式设置动作已收到ready与三次本机振动API后的executed，实际振感待用户确认；0.2.2已撤为草稿。桌面/手机Dayweave与中心未更新。
+
+- 2026-11-26 Material 3 Expressive 前端试验分支 `codex/material-3-expressive`（基于 0.5.20）：共享前端采用 Google HCT 语义色、本地 Roboto Flex/Material Symbols、M3 容器/导航/编辑面板、Expressive 弹簧与七形状加载组件。用户审阅后要求任务列表固定手动拖动排序，日期/难度排序选项和整个排序控件已删除。`npm run dev:web` + `npm run preview:material` 可重现隔离示例；16 张浅/深色桌面/手机预览位于 Mac `.local/preview/material-expressive/`。用户明确要求先预览再构建，当前仅源码/开发预览，未构建、发版或安装，线上版本不变。视觉依据和边界见 `docs/design/material-expressive.md`。
+
+- 2026-11-26 客户端 0.5.20/code43、Server 0.2.17、OpenAPI 2.8.0(分支 `fix/sync-hub-wins`，0e78429，Release v0.5.20 与 server-v0.2.17)：同步冲突一律保留中心版本，删除冲突列表/设置区块/`/sync/resolve`；坏 incoming 日志另存 `sync.incoming-failed.json` 后丢弃不再卡死；后台轮询失败退避；邀请 Tailscale 优先。已部署 ROG 原中心(admin stop→stage-update→原 DayweaveHub，任务 1317/记录 1816/7 配对/hubId 不变，恢复副本 ROG Temp/.agents/dayweave-0217/recovery)、Mac(/Applications，固定证书)、OMEN(备份 Temp/.agents/dayweave-0520/profile-backup，Session1 托盘)、ROG 桌面(保持关闭)、K70 与小米平板 6 Pro(原签名，首次安装时间保留)。Mac/OMEN/平板经 Tailscale 同步到同一修订，平板任务/记录数与中心一致。全部设备入口顺序：Tailscale、Sakura HTTPS。详见 docs/design/sync.md 顶部。
+
+- 2026-11-26 Server 0.2.16 / Android 0.5.19：新增小米手表快应用通道(`/watch`、WatchBridge、`watch/vela`)。ROG 原中心经认证停机、`stage-update` 离线备份后切换，原 DayweaveHub 任务重启；任务 1313、记录 1789、6 配对、0 冲突与 hubId 不变，恢复副本在 ROG `%LOCALAPPDATA%/Temp/.agents/dayweave-watch-0216/recovery`。K70 原签名覆盖安装，首次安装时间保留。Mac 用已配对身份实测 `/watch` 视图 200/75 ms；K70 模拟 GB 转发的查看请求经中心应答。桌面 Mac/OMEN/ROG 桌面保持 0.5.18(无桌面改动)。
+
+- 2026-11-25：用户确认两个独立日历无需避开重叠，参考订阅改为完整46段/天×43天；Server0.2.15已发布并部署ROG原中心，两个公网入口均HTTP200/1978段，每日完整46段（比原源补回201段）；实际日程订阅167条原文不变，原身份/6配对密钥/API令牌及订阅设置保留。沿用已有Google/Microsoft/Apple订阅URL，等待各平台正常刷新，不宣称三方已拉取新版本。客户端版本保持0.5.18，不需要重建客户端即可更新中心输出。
+
+- 2026-11-24 0.5.18/code41、Server0.2.14已原位部署Mac/OMEN/ROG桌面与原中心/Redmi K70（原签名与首次安装时间保留），平板连接超时。feed.content=events/reference/combined，参考表完整保留，可与真实安排重叠（2026-11-25起），参考VALARM=0、实际30/15分钟。已在原中心新建study-rest-reference独立订阅，原default保持events；两条原公网gateway均200/1769参考片段，Mac/OMEN同步connected/0冲突、旧vibe目标已删除。Google账号端未配置，不宣称及时通知或暂停取消。
+
+- 2026-11-24 客户端 0.5.17/code40、Server 0.2.13：默认采集改为30秒，桌面不再因输入标注缩为10秒，Android设置可调整采集间隔。休息/娱乐当前或冲突计时器暂停本机观察，恢复不回填空档，不改用户的采集开关。250 Node、45 Rust、7 Server及订阅设置browser测试通过，Mac固定证书、Windows包、Android release测试/lint与原签名部署完成。变更基于v0.5.16，不携带另一个分支未发布的倒计时改动。
+
+- 2026-11-16 客户端 0.5.14/code37 品牌更新：安装后显示名统一为英文 Dayweave（原“时织”），换 Pixel 2026 白底图标；appId、profile 与 Android 签名不变，Server 仍为 0.2.10。已原位安装 Mac（托盘重启）、OMEN（备份 profile 后静默安装并在 Session1 恢复托盘）、ROG 桌面（保持关闭）、Redmi K70（code37，首次安装时间不变）。按用户要求未发 Release、未做界面/同步验收；平板离线跳过。
+
+- 2026-11-16 客户端 0.5.12/code35、Server 0.2.10、OpenAPI 2.5.0：按用户要求日历只保留单向 ICS 订阅，入口移到“设置 → 日程 → 日历订阅”；0.5.13/code36 将原“日程操作”菜单整体移入设置新分类“日程”并统一样式。可建多条订阅（名称、类型筛选、各自中心基址），每条日程带开始前 30/15 分钟 VALARM。日历账号 OAuth/CalDAV、外部日历导入、ICS 下载及日程操作中的三个入口与相关接口/依赖已删除。旧单条 `calendarFeed` 迁移为 `calendarFeeds[0]`（id=default）并保留密钥，Google/Apple 原订阅继续有效。旧中心不认识 `calendarFeeds`，必须先升中心。部署：ROG 中心 0.2.10 已上线（原 DayweaveHub 任务、身份与 1266 任务保留，恢复副本 ROG Temp/.agents/dayweave-deploy-0.5.12/recovery），原链接经本机/原网关/Vultr 443 均返回 167 条带提醒日程；0.5.13 已装 Mac/OMEN 托盘（均已连接、0 冲突）、ROG 桌面（保持关闭）与 Redmi K70（code36，首次安装时间不变，未打开界面）。平板仍离线跳过，它在升级前会因 `calendarFeeds` 同步失败。Release v0.5.12/v0.5.13/server-v0.2.10。设计见 arrangements.md。
+
+- 2026-11-16 Google、Apple、Microsoft 三方已建立 `Dayweave · 时织` 单向 ICS 订阅。微软在用户 Vultr IP `45.77.68.130` 的标准 HTTPS 443 入口添加成功；Outlook 已移入“我的日历”并设为红色。VPS HAProxy 与原 REALITY 共用 TCP 443，代理真实公网连接和 167 条日程原文一致性通过；短期 IP 证书由独立 systemd timer 自动续期。原 Sakura63573 与 Google/Apple 已有链接保留，密钥不变。微软手动导入副本已清空，原“日历”在2025-11至2028-11搜索范围内无结果；订阅显示正常。长期修改/删除刷新尚未实测。运维源码 `ops/calendar-https443`，服务器私有恢复入口 `/opt/dayweave-ics443/recovery`，切换不能重跑；见 https-gateway.md。
+
+- 2026-11-16 Server 0.2.9、OpenAPI 2.4.0 源码补齐自动记录、行为计数/撤销、脚本库/检查/试运行、日历账号、设备配对/入口/冲突管理及服务器管理接口。复用原 DesktopUsage/UsageStore、countBehavior、QuickJS、SyncBridge 和 CalendarAccounts，桌面与无头 Runtime 共用。251 项 Node、7 项独立服务器和真实 AI Python → 无头 Server 的查询/记录增改撤销联调通过。AI Decision 0.1.51 将时间写入迁至原生记录接口，并以当前可用活动目录限制目标，修复已删除“吃饭”活动继续被使用的问题。ROG 原中心已部署 0.2.9/c87b01b，OpenAPI 2.4.0 共 84 路径，GUI 关闭，1266 个任务/1441 个记录原 ID、中心身份与 6 台配对保留。9 条错误引用已删除吃饭的 AI 记录经原生 PATCH 按内容归入生活，spans/备注/标签/任务关联保留，剩余 0 条。
+
+- 2026-11-15 核对 OMEN、Mac、ROG 项目文档。Mac 最新部署日志已在 GitHub，OMEN 已快进合入；ROG 项目文档无本地改动，其提交是当前历史祖先。ROG 认证实测 Server 0.2.8/appVersion 0.5.11、mode=server、OpenAPI 2.3.0，未运行 Dayweave GUI。全功能无头接口尚有缺口，当前覆盖和 AI Decision 依赖见 docs/design/api.md。
+
+- 2026-11-14 客户端 0.5.11/code34 与 Server 0.2.8 已覆盖部署 Mac、OMEN、ROG 桌面/原中心、Redmi K70，原共享 HTTPS 网关的日历账号与 OAuth 回调路由已更新。Mac/OMEN 恢复托盘运行，ROG 桌面保持关闭；平板继续按用户此前决定跳过。Google/Microsoft 首次应用注册引导与浏览器授权、iCloud 应用专用密码连接，以及行为双计数/长按撤销已交付。入口为安排 → 日程 → 日程操作 → 连接日历账号。真实应用注册、账号授权和长期刷新仍待首次设置。用户明确要求停止继续测试并尽快部署，因此取消后续 Check CI，直接完成 Windows 构建与覆盖安装，仅核对安装版本和中心启动。数据/配对沿用原 profile，Android 沿用原签名；恢复数据在各机临时 `.agents/dayweave-upgrade-0.5.11`，ROG 中心完整恢复 profile 在 `.agents/dayweave-deploy-0.5.11/recovery/profile`。正式客户端/服务端 Release 为 v0.5.11 / server-v0.2.8。
+
+- 2026-11-14（UTC+8，Mac本地11月13日）客户端0.5.9/code32与Server0.2.6基于b0362c1已部署Mac、OMEN、ROG桌面/原中心及Redmi K70。平板离线，用户明确跳过；用户要求停止后续验收。Mac辅助功能条目由用户重加后内置采集器recording，真实记录出现Chrome/ChatGPT/Sefirah切换。旧WorkReviewHub/Agent任务、MacLaunchAgent、40001监听和防火墙规则已移除，旧仓库确认GitHub完整后移入各机临时.agents/.trash；历史events逐ID导入Dayweave，0缺失。ROG既有DayweaveHub/网关保留并增加ICS路由，原配对与任务/记录身份保留。OMEN有原2条及本次迁移产生24条课程颜色/生成时间冲突候选，保留待用户处理。DecisionNode0.1.48仅从Dayweave读取桌面/手机；1251投递/823动作保留且paused=false。Gadgetbridge与AW独立数据已迁出旧仓库。
+
+- Arrangement refactor source adds independent `calendarEvents`, shared RRULE/instance allocation, task/event month/week modes and revocable Event-only ICS subscriptions for Google/Outlook/Apple. Optional inbound ICS subscriptions are also implemented following the user's clarification to retain that work. New business sync protocol is 3, JSON remains version 2. Production center and reachable clients now use protocol 3. The offline tablet remains pending. Read `docs/design/arrangements.md` before changing these paths.
+
+- 2026-11-11 ROG boot recovery restored Dayweave Server 0.2.3 and the shared HTTPS gateway. Both original tasks retain enabled boot triggers. DayweaveHub now runs `.local/server/start-with-boot-recovery.ps1` before launching the original server and config. It preserves and clears a pre-boot owner lock when the recorded PID belongs to a post-boot process. The gateway uses the existing WebObsidian wrapper with the Mojian route and Dayweave module after KeePass retirement. Mac sync completed with no pending changes or conflicts, and authenticated public Mojian and WebObsidian manifests returned 200. A full machine reboot after the repair remains unverified. See docs/log/2026-11.md.
+
+- Client 0.5.7/code30 and Server 0.2.4 are published as prereleases with 12/3 assets. Daily behavior rules have a P/Q description and a dropdown that saves immediately or clears the current day's answer. Reviews close at the configured business day boundary, sync independently by rule and date, and remain read-only in history. No production deployment was performed. Upgrade the center before using the feature on paired clients. See docs/design/planning-goals.md and docs/design/timelog-interface.md.
 
 - 2026-11-08 shared HTTPS gateway v0.1.1 deployed: exact authenticated AI Decision MCP/OAuth routes to loopback18783. Google linked through original Sakura63573 and imported36 native tools; Gemini live reading accepted. Only gateway3164→10164 restarted; task Action/wrappers and DayweaveHub42292/subscription47848/KeePass22764 preserved. No Dayweave client/center upgrade or Gemini schedule migration. See docs/design/https-gateway.md.
 
 - 2026-11-08 client 0.5.5/code28 and Server 0.2.3 are published and installed on OMEN, ROG desktop/server, Mac arm64, Redmi K70 and Pad 6 Pro. Original DayweaveHub task/config and 5 peer keys preserved; ROG server PID47356/Session0, Mac PID86137 tray synced with 1237 active records/0 conflicts. Windows desktops left closed, Android UIDs/firstInstallTime/widgets preserved without opening either UI. User authorized one-time cleanup: clipped 20 existing records, soft-deleted 9 entirely covered ones, 0 overlaps on readback; pre-cleanup backup and original profile recovery under ROG Temp/.agents/dayweave-0.2.3-20261108. No automatic cleanup. Exact package/tag, checks and recovery notes in docs/log/2026-11.md.
 - New writes share the time-occupancy guard; open/paused timers reserve from startedAt and saved records occupy only their spans. HTTP 409 TIME_OVERLAP, authenticated sync conflict candidates and legacy-read compatibility are documented in timelog-domain.md, api.md and sync.md. Android foreground delivery after this installation remains unverified.
-
-- 2026-11-07手机/平板usage链路修复完成：Decision0.1.29已部署Windows/WSL并从原中心usage.db只读查询（旧AW读取源已切走）；真实桥接当日665条/44解锁，手机494、平板171，两个来源ID筛选available，原自动周期摘要healthy/双设备/8近期记录。平板0.5.4/code27已按用户授权开启使用情况权限和本机记录、浏览器网址保持关闭，中心收到新平板来源8a494b59，原手机1ba2cbf9也继续推进；无重装/重配对。Dayweave中心仍0.2.2/PID42292、原hubId/5peers/0conflicts，客户端程序不变。Decision原Priority7读库触发初版5秒预算，最终20秒预算/timeout分类通过863pytest/Ruff及原Node验收；暂停已解除，866旧投递/569动作及Meta/Muse保留。证据AI-Decision/.runtime/dayweave-usage-20261107；后续后台/锁屏长期稳定性独立，任务入口/Users/meta/.agents/dayweave--usage-delivery/AGENTS.md。
 
 - 2026-11-06 source-only task/record API contract is OpenAPI2.1.0 (app0.5.4/Server0.2.1 package versions unchanged): historical records accept taskId on POST/PATCH, null detaches/omission preserves, exact taskId filtering; explicit links validate live tasks in the original write queue and allow completed targets. Native task POST accepts optional caller-persisted UUID-sequence id with duplicate409, then /complete works without subtasks during an active timer. Completion time is the current operation; dates+notes retain actual past occurrence. Detailed AI Decision record/timer If-Match/readback contract: docs/design/api.md. All195Node tests/type/format pass, including6new isolated HTTP/persistence/concurrency tests; no production data, deployment or release acceptance.
 
@@ -85,18 +127,35 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 
 # Active Work
 
-- 2026-11-11 client0.5.6/code29 (Material You course widgets: dynamic color v31+, system radii, Google Sans, big tabular countdown + tonal next-class chip) is installed ONLY on Redmi K70 (UID10257/firstInstall2026-11-10/signature/widget providers retained). Not pushed/tagged/released; Pad and desktops stay0.5.5. Pending: user check of real widget look on the phone, then decide push+Release v0.5.6 and Pad install. Mac has no signing key: build unsigned here, sign on OMEN with apksigner directly (see docs/log 2026-11-11).
+- Shale 网页采集的 Windows 安装后未解锁桌面实测待补。OMEN 断开的 Session1 中，正式 Shale 包配合采集器 UIA 函数可读取标题与网址，移除标记后无页面；完整采集器联调按锁屏规则停止。
+
+- 2026-11-26 用户已审阅手表圆形图标并授权部署；手表端0.2.1/code3构建成功，已通过K70/Gadgetbridge安装到S4，手表回报安装完成并刷新13个快应用列表。包内沿用绿色图案/白色圆板/浅色边缘/透明四角，图标目测仍待用户确认；`node scripts/make-watch-icon.mjs`可复现。防睡懒觉周规则归Gadgetbridge S4「保持清醒」，本轮不改Dayweave中心/API或桌面前端。
+
+- `codex/material-3-expressive` 等待用户审阅实际截图与开发预览；批准界面后才能构建。实际 Electron/Android 外壳、打包体积、实体设备与完整原生控件验收尚未执行，不以浏览器验证替代。目标页面拆分沿用现有 REST/OpenAPI/CLI/无头接口；排序契约纠正见 Current State。
+
+- ROG 局域网 192.168.31.32:49732 从 Mac/平板均超时(未改防火墙)，各端以 Tailscale 为首选。K70 0.5.20 已安装，最近一次业务同步早于本次中心切换，待手机正常打开应用后自然同步。
+
+- 2026-11-26 小米手表 S4 快应用已部署(源码分支 `feat/watch-s4`，基于线上 0.5.18，不含待审的倒计时提醒)：ROG 原中心 Server 0.2.16、K70 客户端 0.5.19/code42(OMEN 原签名)、Gadgetbridge 2026.11.18 均已安装，Release v0.5.19(APK+rpk)与 server-v0.2.16 已发布。剩余：手表应用 rpk 已推到 K70 的 GB 目录 `/sdcard/Android/data/nodomain.freeyourgadget.gadgetbridge/files/org.dayweave.mobile.debug.0.2.0.rpk`，因手机锁屏未点「安装」；装好后再做真表交互、上下翻页/旋钮/滚轮、离线排队验收(用户暂时不能测试)。桌面仍为 0.5.18，平板未升级。改 `/watch`、WatchBridge 或手表端之前先读 `docs/design/watch.md`。
+
+- 桌面输入状态源码与中心脚本见 docs/design/automatic-records.md 和 scripts/goals/。升级中心后再部署桌面以保留新增字段；业务目标更新、Telegram 证据接入和实体设备验收按部署记录核对。
+
+- 2026-11-16 待办日视图日程卡片错位已有源码修复与隔离预览 `.local/preview/task-alignment/after-1764.png`。手机卡片的左右零边距覆盖桌面居中，修正桌面 margin-inline 后四种桌面宽度的对齐与原导航/页面回归通过。截图中左侧导航消失在当前源码与本机安装包页面资源中尚未复现，实际实例原因待确认。等待 UI 审核后的构建/发布授权。
+
+- 2026-11-13 three-platform review fixes are committed and pushed on this branch (cc20077..cf708be): shared JsonRepository/Runtime/commitState, sync.json no longer rewritten per poll (reserved sequence blocks; compatible with protocol-3 hubs, no protocol change), usage ownership/paging/deleted-index fixes (desktop usage.db migrates once on open, ~0.4 s for 311k rows), Android screen-off constant 16, incremental UsageStats window, singleton DB, saveState backup rotation and a Java/TS contract fixture. Verified: 235 Node, 108/108 browser, 28 Android JVM, 7 server tests against a temporary bundle; after authorization `npm run build` and desktop/API/tray smoke also pass. Not run: packaging or devices (delivery gate). Not done: API route table, Rust monitor.rs split/dead modules.
+
+- 2026-11-13 Event week correction restores a shared real-time vertical axis, proportional activity envelopes, an aligned all-day row and the original configurable left period ruler. User confirmed real-time card placement and duration-based heights, and requested ellipsis for overflowing text. Mobile week tables now show five day-widths with native horizontal scrolling through seven days and a pinned period column. The table shares the page canvas background, Event accents remain configurable, and a compact toolbar button switches Task/Event. It reuses original period styles/settings and interval lanes for overlap. Updated previews are `.local/preview/arrangements/events-mobile-five-days-390.png`, `events-week-scrolled-390.png`, `events-mobile-light-390.png` and `events-time-aligned-1440.png`. Arrangement source is ready for UI review after 224 Node tests, type/format checks and 44 focused browser scenarios passed on the corrected view, including native swipes/pinned ruler, light/dark colors, mode switches, period edits preserving Event data and text ellipsis. Full browser runs retain the known timer Shift+F10 failure; a usage background-refresh DOM-identity assertion also fluctuated once and passed its isolated/final focused reruns. User reviewed the UI and authorized build+push on 2026-11-13: branch pushed (5eec30c). Branch pushes do not trigger Check (tags only), so Check/Server were dispatched manually. Server CI 43428938761 passed 4/4; Check 43430024821 Android/macOS arm64 passed, Windows browser 107/108 with only the pre-existing flaky usage background-refresh test (fails 2/16 on pre-refactor baseline 14d5b10 too). Release/tag, version bump and deployment are NOT authorized yet; production still needs coordinated protocol-3 center/client upgrade and the calendar gateway route. Account subscription/notifications and physical-device acceptance remain pending.
+
+- 2026-11-11 activity catalog correction is ready for UI review. New profiles start without activities, and the upgrade retires only unused old presets with unchanged fingerprints. Task timers use an actual activity or prompt for a choice. Behavior review dropdown is inset 16 px. Previews: `.local/preview/user-activities/`. Await explicit authorization after UI review before any build, CI push, packaging or release.
 
 - AI Decision link_task (target=record|timer) and create→complete adapter run against production OpenAPI2.1.0, gated on GET /health data.capabilities.taskRecordLinks===true; AI owns its ledger/fingerprint/unknown-result reconciliation (docs/design/api.md). No live association was test-written; the first natural AI association/backfill remains unaccepted.
 
-- 2026-11-05 client0.5.3/code26 five-device delivery and14asset Release publication complete. CI42142284863 attempts1/2 each Windows102/103browser pass; failures were different initial-page readiness waits before calendar/backup-recovery actions. Android/arm64/Intel fully passed. Windows startup-test instability remains unresolved; no assertion/code change or further blind retry. Installed Windows desktops remain closed; original profiles/identities/conflicts/widgets and Server/AI preserved.
 - 2026-11-05 physical acceptance remains: phone/Pad0.5.4 installation, identities/widgets and original-peer protocol2 exchanges are verified; real calendar gestures/new layout/background/cold boot need normal device use. OMEN/ROG desktop apps0.5.4 are installed closed; do not start old binaries or clear existing conflict candidates. Current center/clients use schema2; rollback requires matching complete checkpoints.
 - Script goals (docs/goal-scripts.md) have no real script goal yet; Android WebView QuickJS/CSP and first hub script results remain separate acceptance. AI Decision subtask-splitting prompt is outside this UI correction.
 - Observe AI Decision's next natural04:30 manual-goal settlement and08:00 plan-group creation (UTC+8). APIs, read-only production snapshots and installation are verified; actual model-created groups/checks and the user's installed new UI are not yet accepted.
 - Preserve original conflict candidates and identities during real device acceptance; installation and protocol exchange do not establish gesture/background behavior.
-- Mac native capture still needs the user's Accessibility/browser-capture/Automation approval; do not grant permissions or refresh system icon caches automatically. Historical Work Review observations do not prove the new collector is accepted.
+- Mac Accessibility has been refreshed manually by the user and native capture is recording. Browser URL/Automation permissions retain their existing settings.
 - Real installed-app Fudan capture, long-term ROG Server performance/whole-machine reboot without login, and physical multi-network/mDNS behavior remain separate acceptance. Existing campus sessions and gateway dependencies stay preserved.
-- Current source, installed0.5.4 clients and center use task schema/protocol2. AI external identities are mapped and original automation has resumed; independent Meta/Muse services and course overlay remain unchanged.
+- Arrangement source and deployed reachable clients/center use JSON version2 and business sync protocol3. The offline tablet needs 0.5.9 before its next business exchange.
 
 # Build / Run / Test
 
@@ -108,6 +167,7 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 - Automatic records: `npm run build:collector` before desktop packaging (Rust toolchain required); `cargo test --manifest-path native/collector/Cargo.toml --locked --workspace`; `npm run test:e2e -- tests/e2e/usage.spec.ts tests/e2e/usage-settings.spec.ts`. Automated capture tests use isolated profiles. Browser build only views historical usage; internal import adapters remain for migration/tests, not native capture/sync.
 
 - npm ci; npm test; npm run build; npm run test:e2e; npm run test:api.
+- 手表快应用:`cd watch/vela && npm ci && npm run build`(项目本地 aiot-toolkit)，产物 `watch/vela/dist/org.dayweave.mobile.debug.<版本>.rpk`，经 Gadgetbridge 安装到 S4；协议测试 `npx tsx --test tests/watch.test.ts`。
 - npm run dist:win; npm run dist:android; npm run dist:mac (macOS). Packaging does not authorize installation/publication.
 - Fudan changes: npm run test:e2e -- tests/e2e/fudan-refresh.spec.ts; npm run build; node scripts/smoke-fudan.mjs; Android testDebugUnitTest.
 - Tests use DAYWEAVE_DATA_DIR under a dedicated temporary directory. Never use a live profile.
@@ -124,9 +184,23 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 
 # Durable Lessons
 
+- 同步客户端每轮开头先重放 incoming 日志：重放失败绝不能中止整轮，否则一份坏日志让设备永久停同步(Shale 平板 2026-11-25 同型事故)。保存后丢弃即等同回执丢失，由未变 base 三方合并恢复。
+- 平板/手机锁屏时无法点“配对”：可用该设备 sync.json 里的 deviceId 在 Mac 上执行同一 `SyncClient.pair` 握手，再以 root 原子写回应用私有 sync.json(停应用、保留属主/600/restorecon)。邀请 5 分钟过期，密钥文件用完即删。
+
+- Windows Hyper-V可能将49731包含在动态TCP排除范围，桌面API遇EACCES应申请可用端口并刷新api.json，不修改系统网络；正式server strictPort仍固定端口。OMEN在2026-11-24真实出现49705–49804预留，旧API文件pid因此长期残留。
+
+- Android release signing material exists only on OMEN `.local/android-signing` (certificate SHA-256 35faf8f3…). `npm run dist:android` on a machine without it silently generates a new key; build APKs on OMEN and compare `apksigner verify --print-certs` with the previous release before installing.
+- A tray-only desktop instance has no window, so Restart Manager shutdown returns 351. Remote upgrades end the process after confirming sync is idle/offline, back up data/sync/api JSON, install silently, then start `--tray` through a one-shot Interactive scheduled task so it runs in Session1. Windows PowerShell 5 `ConvertFrom-Json` on the multi-MB sync.json takes minutes; read it with Node.
+
+- 2026-11-25 起本机用 mise 的 zulu-21 一个 JDK 即可同时编译 Gradle 脚本和 javac(`JAVA_HOME=~/.local/share/mise/installs/java/zulu-21 ./gradlew :app:compileDebugJavaWithJavac :app:testDebugUnitTest --offline`，在 `android/` 下)；Studio JBR(Java 25)仍报 major version 69。
+- Android Gradle 8.14 on this Mac: javac needs JDK 21+ (Homebrew 17 fails with `invalid source release: 21`), but Groovy build scripts cannot compile on the Studio JBR (Java 25, `Unsupported class file major version 69`). After any build.gradle change, compile scripts once with `JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew help --offline`, stop the daemon, then run `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew testDebugUnitTest --offline` from `android/`. Do not install or switch the global JDK.
+- `tests/fixtures/platform-contract.json` is read by both `tests/platform-contract.test.ts` and Android `PlatformContractTest`: sync addresses, the usage envelope AAD, widget course expansion and school-browser URLs/errors. Change both implementations together and regenerate the fixture only for an intentional protocol change.
+
+- ical.js 2.2.1 normalizes implicit yearly February 29 to March 1 on non-leap years. Add RFC default BYMONTH/BYMONTHDAY before iteration. Normalize minute and zero-second DTSTART forms to one occurrence key before allocating IDs. See arrangements.md and arrangements.test.ts.
+
 - A Windows build from a temporary checkout can typecheck with node_modules junctioned to another checkout while electron-builder silently omits transitive packages. Use real project-local dependencies for packaging and smoke the packaged executable before upgrading users.
 
-- macOS owner.lock currently checks only PID liveness. After reboot a reused PID can belong to an unrelated system process and block storage/API startup while the new app process remains alive. First quit the new app normally, verify the recorded PID's executable and absence of another Dayweave owner, then preserve/move the stale lock before restarting. A closed window or dead API alone does not establish a stale lock. Actual0.5.3 deployment recovered oldPID524 reused by accessoryupdaterd without touching data.
+- owner.lock written before the current boot is stale whatever its PID now names (a reused PID once blocked Mac startup: 0.5.3 deployment, PID524 reused by accessoryupdaterd). Since the 2026-11-13 runtime fix, startup moves such locks, and unreadable locks older than 5 s, to `owner.lock.stale-<ms>`; desktop shows an error box instead of idling invisibly. Installed builds before this fix still need the manual procedure: quit normally, verify the recorded PID's executable and that no other Dayweave owns the profile, then preserve/move the lock.
 - The hub validates client base keys against what `toDocument` emits; new synced collections must go through `isDocumentKey` (src/sync/document.ts). A missed collection makes every dirty client get HTTP 500 while clean clients look healthy.
 
 - Chrome withholds touchmove inside its ~10px touch slop but still sends pointermove; a long-press gesture that only watches touchmove will not cancel on small movements. `useSortDrag` therefore also cancels on touch pointermove before activation. Time click suppression with performance.now(), because e2e tests fix Date.
@@ -150,6 +224,12 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 
 # Docs Index
 
+- `docs/design/material-expressive.md` — Material 3 Expressive 前端分支：官方来源、语义 token、布局/动效、社区加载组件、隔离预览与交付门槛。
+
+- `docs/design/api.md` — 全功能无头接口要求、当前覆盖与缺口、AI Decision 依赖、REST 并发和任务计时关联。
+
+- `docs/design/arrangements.md` — Task/Event modes, periods, RRULE, stable instances, migration and Event-only calendar export/import.
+
 - docs/design/task-system.md: Task field inventory, dates/difficulty/history, hub Cron, fine-grained LWW, v1 identity/reference migration, protocol2 and coordinated rollback.
 
 - docs/design/goal-scripts.md and docs/goal-scripts.md: goal script library, QuickJS sandbox, `ctx` data interface, hub-computed results.
@@ -157,6 +237,8 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 - docs/design/server.md and server/README.md: independent Node server, profile/lifecycle/capture policy, local administration and offline migration/update.
 
 - docs/design/settings.md: settings categories, draft ownership, shared modal/style boundaries and prioritized reuse/decoupling review.
+
+- docs/design/watch.md: 小米手表 S4 快应用：Gadgetbridge interconnect 通道、Android WatchBridge、中心 /watch 加密交换与命令台账、消息协议、上下三页界面、第 0 步实测与验收状态。
 
 - docs/design/automatic-records.md: native collectors, AW/Work Review adapters, aligned timeline, separate SQLite ownership, usage sync, privacy and acceptance limits.
 
@@ -169,6 +251,7 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 - docs/design/architecture.md: module ownership, shared UI behavior and consolidation rules.
 - docs/design/timelog-interface.md: records, timers, goals and analysis UI.
 - docs/design/sync.md: ROG hub, discovery, encryption, conflict/sequence rules and mobile foreground boundary.
-- docs/design/automatic-records.md: native observation collection, source imports, aligned timelines, statistics and usage sync.
 - docs/design/https-gateway.md: fixed ROG HTTPS routes, shared Web ingress, service ownership and recovery.
 - docs/design/fudan-import.md: official login windows, minimal capture, pure conversion, preview and acceptance limits.
+
+- 服务器数据生命周期：`docs/design/server-data-lifecycle.md`；正式数据、历史、DR 与升级回滚独立，普通升级不复制数据。新服务器版本的部署结果以当月日志为准。

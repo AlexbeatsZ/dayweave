@@ -3,6 +3,15 @@ import { mergeTaskEntity } from './task-merge.js';
 import { migrateTaskState } from './task-migration.js';
 import { validateCron } from './task-cron.js';
 import {
+  calendarEventSchema,
+  eventTemplateSchema,
+  recurrenceDefinitionSchema,
+  calendarSubscriptionSchema,
+  calendarFeedSchema,
+  migrateCalendarFeed,
+} from './event-model.js';
+import { migrateArrangements } from './event-migration.js';
+import {
   activeTask,
   finiteTaskDates,
   normalizeTask,
@@ -31,8 +40,8 @@ import {
   mergeBackup,
   parseBackup,
   activeActivity,
+  retireUnusedActivityPresets,
   startTimer,
-  newId,
   duration,
 } from './timelog/domain.js';
 import { moveOrder } from './order.js';
@@ -98,6 +107,8 @@ export const taskSchema = z
     estimatedMinutes: z.number().finite().nonnegative().nullable().optional(),
     actualMinutes: z.number().finite().nonnegative().nullable().optional(),
     difficulty: z.enum(['easy', 'medium', 'hard']).default('easy'),
+    // Kept only to read and exchange existing profiles with older clients.
+    priority: z.number().int().min(0).max(3).optional().meta({ deprecated: true }),
     listId: idSchema,
     dates: datesSchema,
     tags: z.array(z.string().trim().min(1).max(40)).max(30),
@@ -116,6 +127,7 @@ export const taskTemplateSchema = taskSchema.pick({
   notes: true,
   estimatedMinutes: true,
   difficulty: true,
+  priority: true,
   listId: true,
   tags: true,
   subtasks: true,
@@ -138,6 +150,8 @@ export const repeatRuleSchema = z
           return false;
         }
       }, 'Cron 无效，请使用五字段表达式'),
+    recurrence: recurrenceDefinitionSchema.optional(),
+    migrationWarning: z.string().max(500).optional(),
     dateOffsets: z.array(z.number().int().min(0).max(365)).min(1).max(366),
     template: taskTemplateSchema,
     startAt: instant,
@@ -148,6 +162,25 @@ export const repeatRuleSchema = z
     updatedAt: instant,
   })
   .strict();
+export const recurrenceRuleSchema = z
+  .object({
+    prefix: idSchema,
+    target: z.enum(['task', 'event']),
+    definitions: z.array(recurrenceDefinitionSchema).min(1).max(100),
+    taskTemplate: taskTemplateSchema.optional(),
+    eventTemplate: eventTemplateSchema.optional(),
+    dateOffsets: z.array(z.number().int().min(0).max(365)).min(1).max(366).default([0]),
+    occurrences: z.record(z.string().max(150), idSchema),
+    enabled: z.boolean(),
+    createdAt: instant,
+    updatedAt: instant,
+  })
+  .strict()
+  .refine(
+    (rule) => (rule.target === 'task' ? !!rule.taskTemplate : !!rule.eventTemplate),
+    '重复规则缺少对应模板',
+  );
+export type RecurrenceRule = z.infer<typeof recurrenceRuleSchema>;
 /** A section of one day's plan, such as "午饭前"; each task date maps to its own section. */
 export const planGroupSchema = z
   .object({
@@ -203,6 +236,9 @@ export const stateFields = z
       .strict()
       .default(() => ({ tasks: {}, records: {} })),
     tasks: z.array(taskSchema).max(50000),
+    calendarEvents: z.array(calendarEventSchema).max(100000).default([]),
+    recurrences: z.array(recurrenceRuleSchema).max(5000).default([]),
+    calendarSubscriptions: z.array(calendarSubscriptionSchema).max(100).default([]),
     repeatRules: z
       .array(repeatRuleSchema)
       .max(5000)
@@ -226,6 +262,8 @@ export const stateFields = z
         focusMinutes: z.number().int().min(1).max(180),
         breakMinutes: z.number().int().min(1).max(60),
         showCompleted: z.boolean(),
+        /** Absent until the first feed, so peers predating multiple feeds keep syncing. */
+        calendarFeeds: z.array(calendarFeedSchema).max(20).optional(),
       })
       .strict(),
   })
@@ -239,9 +277,23 @@ export const stateFields = z
       state.lists.map((x) => x.id),
       'lists',
     );
+    const feeds = state.settings.calendarFeeds ?? [];
+    unique([...feeds.map((x) => x.id), ...feeds.map((x) => `token:${x.token}`)], 'settings');
     unique(
       state.tasks.map((x) => x.id),
       'tasks',
+    );
+    unique(
+      [...state.tasks.map((row) => row.id), ...state.calendarEvents.map((row) => row.id)],
+      'calendarEvents',
+    );
+    unique(
+      state.recurrences.map((row) => row.prefix),
+      'recurrences',
+    );
+    unique(
+      state.calendarSubscriptions.map((row) => row.id),
+      'calendarSubscriptions',
     );
     unique(
       state.repeatRules.map((row) => row.prefix),
@@ -269,25 +321,31 @@ export const stateFields = z
   });
 
 /** Invalid/deleted cross-day slots lose only the reference, never the date. */
-export const stateSchema = z.preprocess(migrateTaskState, stateFields).transform((state) => {
-  const groups = new Map(
-    state.planGroups.filter((row) => !row.deletedAt).map((row) => [row.id, row]),
-  );
-  return {
-    ...state,
-    tasks: state.tasks.map((task) =>
-      normalizeTask({
-        ...task,
-        dates: Object.fromEntries(
-          Object.entries(task.dates).map(([day, group]) => [
-            day,
-            group && groups.get(group)?.date === day ? group : null,
-          ]),
-        ),
-      }),
-    ),
-  };
-});
+export const stateSchema = z
+  .preprocess((input) => migrateCalendarFeed(migrateTaskState(input)), stateFields)
+  .transform((state) => {
+    const groups = new Map(
+      state.planGroups.filter((row) => !row.deletedAt).map((row) => [row.id, row]),
+    );
+    return migrateArrangements({
+      ...state,
+      timelog: retireUnusedActivityPresets(
+        state.timelog,
+        state.lists.flatMap((list) => (list.activityId ? [list.activityId] : [])),
+      ),
+      tasks: state.tasks.map((task) =>
+        normalizeTask({
+          ...task,
+          dates: Object.fromEntries(
+            Object.entries(task.dates).map(([day, group]) => [
+              day,
+              group && groups.get(group)?.date === day ? group : null,
+            ]),
+          ),
+        }),
+      ),
+    });
+  });
 export type RepeatRule = z.infer<typeof repeatRuleSchema>;
 export type AppState = z.infer<typeof stateSchema>;
 export type Task = z.infer<typeof taskSchema>;
@@ -297,6 +355,7 @@ export type Timer = z.infer<typeof timerSchema>;
 export type View =
   | 'timetable'
   | 'timelog'
+  | 'goals'
   | 'today'
   | 'upcoming'
   | 'all'
@@ -310,7 +369,6 @@ export type View =
   | `tag:${string}`;
 export const difficultyLabels = { easy: '简单', medium: '中等', hard: '困难' } as const;
 export type TaskDifficulty = keyof typeof difficultyLabels;
-const difficultyRank = { easy: 0, medium: 1, hard: 2 } as const;
 export const colors = ['#326559', '#5274a3', '#ad6a48', '#9671a5', '#b18a32', '#bb6475'];
 export const uid = () => globalThis.crypto.randomUUID();
 export const now = () => new Date().toISOString();
@@ -345,6 +403,9 @@ export function emptyState(): AppState {
     lists: [{ id: 'inbox', name: '未分组', color: '#7e8b8b', order: 0 }],
     tagColors: { tasks: {}, records: {} },
     tasks: [],
+    calendarEvents: [],
+    recurrences: [],
+    calendarSubscriptions: [],
     repeatRules: [],
     planGroups: [],
     sessions: [],
@@ -358,9 +419,6 @@ export function emptyState(): AppState {
     },
   };
 }
-/** Default list mapping is shared by UI and AI; activity identity is always persisted. */
-export const defaultTaskActivity = (name: string) =>
-  (({ 学习: '学习', 工作: '实操', 生活: '日常' }) as Record<string, string>)[name];
 export function reorderTasks(
   state: AppState,
   visibleIds: string[],
@@ -454,6 +512,13 @@ export function deletePlanGroup(state: AppState, id: string): AppState {
     ),
   };
 }
+export class TaskTimerActivityRequired extends Error {
+  readonly status = 400;
+  constructor() {
+    super('请选择任务计时使用的活动。');
+  }
+}
+
 export function startTaskTimer(
   state: AppState,
   taskId: string,
@@ -466,30 +531,23 @@ export function startTaskTimer(
   if (!task) throw new Error('未找到进行中的任务。');
   const list = state.lists.find((list) => list.id === task.listId);
   const mapped = activityId ?? list?.activityId;
-  const expected = defaultTaskActivity(list?.name ?? '');
-  let timelog = state.timelog;
-  let activity = mapped
-    ? timelog.activities.find((activity) => activity.id === mapped && activeActivity(activity))
-    : timelog.activities.find(
-        (activity) => activeActivity(activity) && activity.name === (expected ?? '学习'),
-      );
-  if (mapped && !activity) throw new Error('清单绑定的活动已删除，请在清单设置中重新选择。');
-  if (!activity && expected) {
-    activity = {
-      id: newId(),
-      name: expected,
-      color: list?.color ?? '#76b9ed',
-      nature: expected === '日常' ? 'neutral' : 'positive',
-      archived: false,
-      updatedAt: at,
-    };
-    timelog = { ...timelog, activities: [...timelog.activities, activity] };
-  }
-  activity ??= timelog.activities.find(activeActivity);
-  if (!activity) throw new Error('请先添加一个计时活动。');
+  const activities = state.timelog.activities.filter(activeActivity);
+  const activity = mapped ? activities.find((row) => row.id === mapped) : activities[0];
+  if (mapped && !activity)
+    throw Object.assign(
+      new Error(
+        activityId ? '请选择可用的活动。' : '清单绑定的活动已删除，请在清单设置中重新选择。',
+      ),
+      { status: 400 },
+    );
+  if (!activity) throw Object.assign(new Error('请先在计时页添加活动。'), { status: 400 });
+  if (!mapped && activities.length > 1) throw new TaskTimerActivityRequired();
   return {
     ...state,
-    timelog: startTimer(timelog, activity.id, task.title, at, { taskId: task.id, tags: task.tags }),
+    timelog: startTimer(state.timelog, activity.id, task.title, at, {
+      taskId: task.id,
+      tags: task.tags,
+    }),
   };
 }
 export function newTask(title: string, partial: Partial<z.input<typeof taskSchema>> = {}): Task {
@@ -556,13 +614,7 @@ export function normalizeTaskChanges(next: AppState, previous: AppState): AppSta
     tasks: next.tasks.map((row) => normalizeTask(row, old.get(row.id), now(), true)),
   };
 }
-export function selectTasks(
-  state: AppState,
-  view: View,
-  query = '',
-  sort: 'manual' | 'date' | 'difficulty' = 'manual',
-  today = dateKey(),
-): Task[] {
+export function selectTasks(state: AppState, view: View, query = '', today = dateKey()): Task[] {
   const search = query.trim().toLocaleLowerCase();
   return state.tasks
     .filter((t) => {
@@ -594,13 +646,6 @@ export function selectTasks(
       const complete = Number(taskCompleted(a)) - Number(taskCompleted(b));
       if (complete) return complete;
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-      if (sort === 'date' || view === 'upcoming')
-        return (
-          (finiteTaskDates(a)[0] ?? '9999').localeCompare(finiteTaskDates(b)[0] ?? '9999') ||
-          a.order - b.order
-        );
-      if (sort === 'difficulty')
-        return difficultyRank[b.difficulty] - difficultyRank[a.difficulty] || a.order - b.order;
       return a.order - b.order;
     });
 }
@@ -618,7 +663,13 @@ function mergeAroundTimers(local: AppState['timelog'], incoming: AppState['timel
     ...(local.conflictedTimers?.length ? { conflictedTimers: local.conflictedTimers } : {}),
   };
 }
-export function mergeImport(local: AppState, incoming: unknown): AppState {
+export function mergeImport(
+  local: AppState,
+  incoming: unknown,
+  { preserveBehaviorReviews = false } = {},
+): AppState {
+  const importableTimelog = (state: AppState['timelog']) =>
+    preserveBehaviorReviews ? { ...state, behaviorReviews: undefined } : state;
   if (
     incoming &&
     typeof incoming === 'object' &&
@@ -626,7 +677,7 @@ export function mergeImport(local: AppState, incoming: unknown): AppState {
     incoming.format === 'open-timelog'
   ) {
     const backup = parseBackup(JSON.stringify(incoming));
-    return { ...local, timelog: mergeBackup(local.timelog, backup.data) };
+    return { ...local, timelog: mergeBackup(local.timelog, importableTimelog(backup.data)) };
   }
   const imported = stateSchema.parse(incoming);
   const lists = new Map(local.lists.map((x) => [x.id, x]));
@@ -676,11 +727,45 @@ export function mergeImport(local: AppState, incoming: unknown): AppState {
         : preferred.generatedThrough,
     });
   }
+  const events = new Map(local.calendarEvents.map((row) => [row.id, row]));
+  for (const row of imported.calendarEvents) {
+    const previous = events.get(row.id);
+    events.set(
+      row.id,
+      previous
+        ? (mergeTaskEntity(
+            undefined,
+            previous.updatedAt < row.updatedAt ? row : previous,
+            previous.updatedAt < row.updatedAt ? previous : row,
+          ) as typeof row)
+        : row,
+    );
+  }
+  const recurrences = new Map(local.recurrences.map((row) => [row.prefix, row]));
+  for (const row of imported.recurrences) {
+    const previous = recurrences.get(row.prefix);
+    if (!previous) {
+      recurrences.set(row.prefix, row);
+      continue;
+    }
+    for (const [key, id] of Object.entries(row.occurrences))
+      if (previous.occurrences[key] && previous.occurrences[key] !== id)
+        throw new Error('重复实例身份冲突，请核对备份中的发生台账');
+    const preferred = row.updatedAt > previous.updatedAt ? row : previous;
+    recurrences.set(row.prefix, {
+      ...preferred,
+      occurrences: { ...previous.occurrences, ...row.occurrences },
+    });
+  }
+  const subscriptions = new Map(local.calendarSubscriptions.map((row) => [row.id, row]));
+  for (const row of imported.calendarSubscriptions)
+    if (!subscriptions.has(row.id) || subscriptions.get(row.id)!.updatedAt < row.updatedAt)
+      subscriptions.set(row.id, row);
   return stateSchema.parse({
     ...local,
     timelog:
       incoming && typeof incoming === 'object' && 'timelog' in incoming
-        ? mergeAroundTimers(local.timelog, imported.timelog)
+        ? mergeAroundTimers(local.timelog, importableTimelog(imported.timelog))
         : local.timelog,
     schedule:
       incoming && typeof incoming === 'object' && 'schedule' in incoming
@@ -695,6 +780,9 @@ export function mergeImport(local: AppState, incoming: unknown): AppState {
     planGroups: [...planGroups.values()],
     sessions: [...sessions.values()],
     repeatRules: [...repeatRules.values()],
+    calendarEvents: [...events.values()],
+    recurrences: [...recurrences.values()],
+    calendarSubscriptions: [...subscriptions.values()],
   });
 }
 export function statistics(state: AppState, today = dateKey()) {

@@ -29,6 +29,7 @@ export default async function judge(ctx) {
   - `met`：`true` / `false` / `null`。
   - `progress`：0 到 1，用于热力图深浅和进度条；省略时达成为 1，否则为 0。
   - `note`：最多 200 字，显示在目标卡片和热力图提示中。
+  - `segments`（可选）：按显示顺序提供 1–24 个 `{ label, status }`，卡片显示等宽分段进度条。状态取 `pending`（未开始）、`current`（进行中）、`met`（达标）、`missed`（未达标）或 `unknown`（证据不足）。
 - 与其他目标一样，只有周期结束后的结果才算“达成 / 未达成”；进行中的周期只显示当前结果。`met: null` 或脚本出错时，这个周期记为无法判定，不算失败。
 
 ## ctx
@@ -62,8 +63,10 @@ export default async function judge(ctx) {
 | `ctx.tasks({ tag, dueFrom, dueTo, completed })`                      | 待办（不含已删除）。每条：`{ id, title, notes, tags, list, dates, slots, estimatedMinutes, actualMinutes, difficulty, subtasks, createdAt, completedAt }`，`createdAt` / `completedAt` 为时间戳                                                                                                                        |
 | `ctx.slots({ from, to })`                                            | 日计划时段，默认本周期的日期。每条：`{ id, date, title, note, minutes, until, start, end }`，设置了结束时间才有 `end`，同时有时长才有 `start`                                                                                                                                                                          |
 | `ctx.classes({ start, end })`                                        | 课表中的上课时段：`{ name, teacher, location, start, end }`                                                                                                                                                                                                                                                            |
-| `ctx.activities()`                                                   | 活动：`{ id, name, nature, color, archived }`                                                                                                                                                                                                                                                                          |
+| `ctx.activities()`                                                   | 当前可用活动：`{ id, name, nature, color, archived }`                                                                                                                                                                                                                                                                  |
 | `ctx.goals()`                                                        | 其他非脚本目标在本周期的状态：`{ id, name, group, kind, period, met, within, progress, target }`                                                                                                                                                                                                                       |
+
+桌面观察带 `inputState: 'active' | 'idle' | 'unknown'`。可传 `inputStates` 筛选任意多个状态。最近输入满 60 秒后标为空闲，旧记录与无输入遥测的来源标为未知。`includeForegroundOnly: true` 可读取达到原采集闲置阈值后仍在前台的记录。此类记录的 `foregroundOnly` 为 true。
 
 ### ctx.util
 

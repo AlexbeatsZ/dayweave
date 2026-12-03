@@ -49,13 +49,18 @@ type GoalCommon = {
   name: string;
   /** Optional heading the goals page groups by. */
   group?: string;
+  /** Detailed introduction/content, independent of the short title. */
+  description?: string;
   taskId?: string;
-  period: 'day' | 'week';
   archived: boolean;
   /** Manual drag order inside the goals page; rows without one follow ordered rows. */
   order?: number;
   updatedAt: number;
 };
+type PeriodicGoal = GoalCommon & { period: 'day' | 'week' };
+/** Free-form experience text, with no period, progress or judgment. */
+export type ExperienceGoal = GoalCommon & { kind: 'experience'; period?: never };
+export const MAX_GOAL_DESCRIPTION = 10000;
 /**
  * One way a record can count toward a time goal: any of `activities` (empty = any activity),
  * carrying every tag in `tags` and none in `excludeTags`. A goal's rules are alternatives,
@@ -90,7 +95,7 @@ export function describeRule(rule: RecordRule, activities: Pick<Activity, 'id' |
 export const describeRules = (rules: RecordRule[], activities: Pick<Activity, 'id' | 'name'>[]) =>
   rules.map((rule) => describeRule(rule, activities)).join('；或 ');
 /** Judged automatically from saved records matching any rule. `kind` is omitted for these. */
-export type TimeGoal = GoalCommon & {
+export type TimeGoal = PeriodicGoal & {
   kind?: undefined;
   rules: RecordRule[];
   minutes: number;
@@ -103,21 +108,58 @@ export type TimeGoal = GoalCommon & {
   stages?: number[];
 };
 /** Met when every task with the tag that is due in the period is completed. */
-export type TaskGoal = GoalCommon & { kind: 'tasks'; taskTag: string };
+export type TaskGoal = PeriodicGoal & { kind: 'tasks'; taskTag: string };
 /** Checked by the user or the AI, keyed by period (day or the week's Monday). */
-export type ManualGoal = GoalCommon & { kind: 'manual'; checks: Record<string, GoalCheck> };
+export type ManualGoal = PeriodicGoal & { kind: 'manual'; checks: Record<string, GoalCheck> };
 /** A value a script declares under `params` and each goal fills in. */
 export type ScriptParam = string | number | boolean | string[];
 /**
  * Judged by a user script from the library (see docs/goal-scripts.md). Results are computed
  * on each device and never stored, so two devices cannot conflict over them.
  */
-export type ScriptGoal = GoalCommon & {
+export type ScriptGoal = PeriodicGoal & {
   kind: 'script';
   scriptId: string;
   params: Record<string, ScriptParam>;
 };
-export type Goal = TimeGoal | TaskGoal | ManualGoal | ScriptGoal;
+/** A daily prompt the user answers by reflecting on a situation and their response. */
+export type BehaviorRule = PeriodicGoal & {
+  kind: 'behaviorRule';
+  period: 'day';
+  trigger: string;
+  action: string;
+};
+/** Legacy single answer, still derived from the counters so older readers keep a valid row. */
+export type BehaviorReviewStatus = 'notTriggered' | 'missed' | 'executed';
+export type BehaviorReview = {
+  id: string;
+  ruleId: string;
+  date: string;
+  status: BehaviorReviewStatus;
+  /** Times the situation occurred today; every executed response also counts as one. */
+  triggered: number;
+  executed: number;
+  updatedAt: number;
+};
+export type BehaviorCounter = 'trigger' | 'action';
+export const MAX_BEHAVIOR_TEXT = 500;
+export const MAX_BEHAVIOR_COUNT = 10000;
+const derivedBehaviorStatus = (triggered: number, executed: number): BehaviorReviewStatus =>
+  triggered === 0 ? 'notTriggered' : executed < triggered ? 'missed' : 'executed';
+const legacyBehaviorCounts = { notTriggered: [0, 0], missed: [1, 0], executed: [1, 1] } as const;
+const behaviorReviewId = (ruleId: string, date: string) => `${ruleId}@${date}`;
+const reviewIndexes = new WeakMap<BehaviorReview[], Map<string, BehaviorReview>>();
+export function behaviorReview(state: State, ruleId: string, date: string) {
+  const rows = state.behaviorReviews;
+  if (!rows) return null;
+  let index = reviewIndexes.get(rows);
+  if (!index) {
+    index = new Map(rows.map((row) => [row.id, row]));
+    reviewIndexes.set(rows, index);
+  }
+  return index.get(behaviorReviewId(ruleId, date)) ?? null;
+}
+export type Goal = TimeGoal | TaskGoal | ManualGoal | ScriptGoal | BehaviorRule | ExperienceGoal;
 /** One JavaScript module in the synced script library. */
 export type GoalScript = {
   id: string;
@@ -126,11 +168,26 @@ export type GoalScript = {
   order?: number;
   updatedAt: number;
 };
+const segmentStatuses = ['pending', 'current', 'met', 'missed', 'unknown'] as const;
+export type GoalSegment = { label: string; status: (typeof segmentStatuses)[number] };
+
+export function readGoalSegments(value: unknown): GoalSegment[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 24)
+    throw new Error('进度分段须包含 1 至 24 段。');
+  return value.map((entry) => {
+    const segment = obj(entry, '分段');
+    const label = str(segment.label, '分段名称', 64).trim();
+    const status = segmentStatuses.find((item) => item === segment.status);
+    if (!label || !status) throw new Error('进度分段无效。');
+    return { label, status };
+  });
+}
 /** What one script run returned for one period; `progress` (0–1) shades the heatmap. */
 export type ScriptOutcome = {
   met: boolean | null;
   progress: number;
   note: string;
+  segments?: GoalSegment[];
   error?: string;
 };
 /**
@@ -179,6 +236,8 @@ export type State = {
   scripts?: GoalScript[];
   /** Script goal results written by the hub; omitted while empty. */
   goalResults?: GoalResult[];
+  /** One independently synced row per rule and business day; absence means unanswered. */
+  behaviorReviews?: BehaviorReview[];
   timer: Timer | null;
   conflictedTimers?: Timer[];
   settings: { weekStartsOn: 1; updatedAt: number; timerPresets?: number[] };
@@ -210,56 +269,7 @@ export const timestamp = (previous = 0) => Math.max(Date.now(), previous + 1);
 export function initialState(): State {
   const at = Date.now();
   return {
-    activities: [
-      {
-        id: 'study',
-        name: '学习',
-        nature: 'positive',
-        color: colors[0],
-        archived: false,
-        updatedAt: at,
-      },
-      {
-        id: 'work',
-        name: '工作',
-        nature: 'positive',
-        color: colors[1],
-        archived: false,
-        updatedAt: at,
-      },
-      {
-        id: 'reading',
-        name: '阅读',
-        nature: 'positive',
-        color: colors[3],
-        archived: false,
-        updatedAt: at,
-      },
-      {
-        id: 'exercise',
-        name: '运动',
-        nature: 'positive',
-        color: colors[6],
-        archived: false,
-        updatedAt: at,
-      },
-      {
-        id: 'life',
-        name: '日常生活',
-        nature: 'neutral',
-        color: colors[2],
-        archived: false,
-        updatedAt: at,
-      },
-      {
-        id: 'scroll',
-        name: '无目的刷手机',
-        nature: 'negative',
-        color: colors[4],
-        archived: false,
-        updatedAt: at,
-      },
-    ],
+    activities: [],
     records: [],
     goals: [],
     timer: null,
@@ -280,6 +290,53 @@ export function liveSpans(timer: Timer, now: number): Span[] {
       ];
 }
 export const activeActivity = (activity: Activity) => !activity.archived && !activity.deletedAt;
+// Fingerprints of the retired presets. A matching name on a different ID is user data.
+const oldPresets = new Map([
+  ['study', ['学习', '#357a9e', 'positive']],
+  ['work', ['工作', '#4d8b73', 'positive']],
+  ['reading', ['阅读', '#8e74a4', 'positive']],
+  ['exercise', ['运动', '#8f9851', 'positive']],
+  ['life', ['日常生活', '#a98241', 'neutral']],
+  ['scroll', ['无目的刷手机', '#bc7267', 'negative']],
+]);
+
+export function retireUnusedActivityPresets(state: State, listActivityIds: string[]): State {
+  const unused = state.activities.filter((row) => {
+    const preset = oldPresets.get(row.id);
+    return (
+      preset &&
+      activeActivity(row) &&
+      row.order === undefined &&
+      row.name === preset[0] &&
+      row.color.toLowerCase() === preset[1] &&
+      row.nature === preset[2]
+    );
+  });
+  if (!unused.length) return state;
+  const used = new Set(listActivityIds);
+  for (const row of state.records) used.add(row.activityId);
+  for (const row of [state.timer, ...(state.conflictedTimers ?? [])])
+    if (row) used.add(row.activityId);
+  for (const goal of state.goals)
+    if (goal.kind === undefined)
+      for (const rule of goal.rules) for (const id of rule.activities) used.add(id);
+  const retired = new Set(unused.filter((row) => !used.has(row.id)).map((row) => row.id));
+  if (!retired.size) return state;
+  return {
+    ...state,
+    // Keep an inactive identity so another device can still sync historical references.
+    activities: state.activities.map((row) =>
+      retired.has(row.id)
+        ? {
+            ...row,
+            deletedAt: Math.max(1, row.updatedAt),
+            updatedAt: Math.min(8.64e15, row.updatedAt + 1),
+          }
+        : row,
+    ),
+  };
+}
+
 export function startTimer(
   state: State,
   activityId: string,
@@ -452,6 +509,50 @@ export const shiftDay = (key: string, offset: number) => zoneShiftDay(key, offse
 export function dayRange(key: string): Span {
   return { start: dayStart(key), end: dayStart(shiftDay(key, 1)) };
 }
+/**
+ * The trigger button counts an occurrence; the action button counts an occurrence handled
+ * well. step -1 undoes the same button: action removes from both, trigger only from
+ * unhandled occurrences. Reaching 0/0 removes the row.
+ */
+export function countBehavior(
+  state: State,
+  ruleId: string,
+  date: string,
+  counter: BehaviorCounter,
+  now = Date.now(),
+  step: 1 | -1 = 1,
+): State {
+  const goal = state.goals.find((row) => row.id === ruleId);
+  if (goal?.kind !== 'behaviorRule' || goal.archived)
+    throw new Error('行为规则已变化，请重新打开。');
+  if (date !== dayKey(now) || now < dayStart(date) || now >= dayRange(date).end)
+    throw new Error('只能在当天结算前记录行为回顾。');
+  const prior = behaviorReview(state, ruleId, date);
+  const triggered = (prior?.triggered ?? 0) + step,
+    executed = (prior?.executed ?? 0) + (counter === 'action' ? step : 0);
+  if (triggered > MAX_BEHAVIOR_COUNT) throw new Error('今日计数已达上限。');
+  const reviews = state.behaviorReviews ?? [];
+  if (step < 0) {
+    if (!prior || executed < 0 || triggered < executed) return state;
+    if (triggered === 0)
+      return { ...state, behaviorReviews: reviews.filter((row) => row !== prior) };
+  }
+  const row: BehaviorReview = {
+    id: behaviorReviewId(ruleId, date),
+    ruleId,
+    date,
+    status: derivedBehaviorStatus(triggered, executed),
+    triggered,
+    executed,
+    updatedAt: now,
+  };
+  return {
+    ...state,
+    behaviorReviews: prior
+      ? reviews.map((item) => (item.id === row.id ? row : item))
+      : [...reviews, row],
+  };
+}
 export function weekRange(key: string): Span {
   const start = shiftDay(key, 1 - weekday(key));
   return { start: dayStart(start), end: dayStart(shiftDay(start, 7)) };
@@ -537,7 +638,32 @@ export function goalStatus(
   now = Date.now(),
   tasks: GoalTask[] = [],
 ) {
+  if (goal.kind === 'experience')
+    return {
+      progress: 0,
+      target: 0,
+      settled: false,
+      met: null,
+      within: false,
+      reached: 0,
+      levels: 0,
+    };
   const settled = now >= goalRange(goal, key).end;
+  if (goal.kind === 'behaviorRule') {
+    const review = behaviorReview(state, goal.id, key);
+    return {
+      reviewStatus: review?.status ?? null,
+      triggered: review?.triggered ?? 0,
+      executed: review?.executed ?? 0,
+      progress: 0,
+      target: 0,
+      settled,
+      met: null,
+      within: false,
+      reached: 0,
+      levels: 0,
+    };
+  }
   let progress: number, target: number, within: boolean;
   if (goal.kind === 'script') {
     const outcome = scriptResult(state, goal, key);
@@ -881,17 +1007,27 @@ export function validateState(value: unknown): State {
   const goals = unique(
     list(root.goals, '目标', 2000, (value): Goal => {
       const o = obj(value, '目标');
-      if (o.period !== 'day' && o.period !== 'week') throw new Error('目标周期错误。');
-      const common = {
+      const description =
+        o.description === undefined
+          ? o.kind === 'experience'
+            ? o.text
+            : undefined
+          : o.description;
+      const base = {
         id: id(o.id),
         name: name(o.name),
+        ...(description === undefined
+          ? {}
+          : { description: str(description, '目标介绍', MAX_GOAL_DESCRIPTION) }),
         ...(o.group === undefined ? {} : { group: name(o.group) }),
         ...(o.taskId === undefined ? {} : { taskId: id(o.taskId) }),
-        period: o.period,
         archived: bool(o.archived),
         ...orderField(o.order),
         updatedAt: num(o.updatedAt, '更新时间'),
       } as const;
+      if (o.kind === 'experience') return { ...base, kind: 'experience' };
+      if (o.period !== 'day' && o.period !== 'week') throw new Error('目标周期错误。');
+      const common = { ...base, period: o.period } as const;
       if (o.kind === 'tasks') {
         const taskTag = str(o.taskTag, '标签', 40).trim();
         if (!taskTag) throw new Error('请填写绑定的待办标签。');
@@ -912,6 +1048,13 @@ export function validateState(value: unknown): State {
             }),
           ),
         };
+      }
+      if (o.kind === 'behaviorRule') {
+        if (common.period !== 'day') throw new Error('行为规则只支持每日回顾。');
+        const trigger = str(o.trigger, '触发条件', MAX_BEHAVIOR_TEXT).trim();
+        const action = str(o.action, '目标行为', MAX_BEHAVIOR_TEXT).trim();
+        if (!trigger || !action) throw new Error('请填写触发条件和目标行为。');
+        return { ...common, kind: 'behaviorRule', period: 'day', trigger, action };
       }
       if (o.kind === 'script') {
         const params = obj(o.params ?? {}, '脚本参数');
@@ -1018,12 +1161,51 @@ export function validateState(value: unknown): State {
         met: o.met,
         progress: num(o.progress, '进度', 0, 1),
         note: str(o.note, '说明', 200),
+        ...(o.segments === undefined ? {} : { segments: readGoalSegments(o.segments) }),
         ...(o.error === undefined ? {} : { error: str(o.error, '错误', 2000) }),
         basis: str(o.basis, '计算依据', 20000),
         updatedAt: num(o.updatedAt, '更新时间'),
       };
     }),
   );
+  const goalIds = new Set(goals.map((goal) => goal.id));
+  const behaviorReviews = unique(
+    list(root.behaviorReviews ?? [], '行为回顾', 100000, (value): BehaviorReview => {
+      const o = obj(value, '行为回顾');
+      const ruleId = id(o.ruleId);
+      const date = str(o.date, '行为回顾日期', 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || shiftDay(date, 0) !== date)
+        throw new Error('行为回顾日期无效。');
+      if (o.id !== behaviorReviewId(ruleId, date)) throw new Error('行为回顾 ID 无效。');
+      let triggered: number, executed: number;
+      if (o.triggered === undefined && o.executed === undefined) {
+        const status = o.status;
+        if (status !== 'notTriggered' && status !== 'missed' && status !== 'executed')
+          throw new Error('执行状态无效。');
+        [triggered, executed] = legacyBehaviorCounts[status];
+      } else {
+        triggered = num(o.triggered, '触发次数');
+        executed = num(o.executed, '执行次数');
+        if (
+          !Number.isInteger(triggered) ||
+          !Number.isInteger(executed) ||
+          executed < 0 ||
+          executed > triggered ||
+          triggered > MAX_BEHAVIOR_COUNT
+        )
+          throw new Error('行为回顾次数无效。');
+      }
+      return {
+        id: o.id,
+        ruleId,
+        date,
+        status: derivedBehaviorStatus(triggered, executed),
+        triggered,
+        executed,
+        updatedAt: num(o.updatedAt, '更新时间'),
+      };
+    }),
+  ).filter((row) => goalIds.has(row.ruleId));
   const timer = root.timer === null ? null : parseTimer(root.timer);
   const conflictedTimers = unique(list(root.conflictedTimers ?? [], '同时计时', 100, parseTimer));
   if (conflictedTimers.some((item) => item.id === timer?.id)) throw new Error('计时 ID 重复。');
@@ -1035,6 +1217,7 @@ export function validateState(value: unknown): State {
     goals,
     ...(scripts.length ? { scripts } : {}),
     ...(goalResults.length ? { goalResults } : {}),
+    ...(behaviorReviews.length ? { behaviorReviews } : {}),
     timer,
     ...(conflictedTimers.length ? { conflictedTimers } : {}),
     settings: {
@@ -1100,6 +1283,7 @@ export function mergeBackup(local: State, incoming: State): State {
     goals: mergeList(local.goals, incoming.goals),
     scripts: mergeList(local.scripts ?? [], incoming.scripts ?? []),
     goalResults: mergeList(local.goalResults ?? [], incoming.goalResults ?? []),
+    behaviorReviews: mergeList(local.behaviorReviews ?? [], incoming.behaviorReviews ?? []),
     timer: null,
     settings:
       incoming.settings.updatedAt > local.settings.updatedAt ? incoming.settings : local.settings,

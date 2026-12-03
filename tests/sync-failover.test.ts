@@ -29,7 +29,6 @@ async function fixture(post: SyncClient['post']) {
     key: randomKey(),
     seq: 0,
     base: toDocument(emptyState()),
-    conflicts: [],
   };
   let disk = JSON.stringify(config);
   let failSave = false;
@@ -81,7 +80,7 @@ test('each exchange starts at the first configured address without promoting a f
     if (endpoint === addresses[0] && !firstAvailable) throw new Error('unreachable');
     const request = await openEnvelope<SyncRequest>(body, client.config.key!, route);
     return seal(
-      { protocol: 2, seq: request.seq, hubId: 'hub', revision: 'r1' },
+      { protocol: 3, seq: request.seq, hubId: 'hub', revision: 'r1' },
       client.config.key!,
       '/sync:reply',
       'device',
@@ -153,7 +152,8 @@ test('lost accepted replies use a fresh persistent sequence on the next address 
       1,
     );
     assert.equal((await client.readStatus()).pendingChanges, false);
-    assert.equal((JSON.parse(raw!) as SyncConfig).seq, 2);
+    // The persisted value is a reserved ceiling: never below a sequence the hub has seen.
+    assert.ok((JSON.parse(raw!) as SyncConfig).seq >= 2);
   } finally {
     await hub.close();
     await rm(directory, { recursive: true, force: true });

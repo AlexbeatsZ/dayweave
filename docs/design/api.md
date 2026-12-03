@@ -1,4 +1,63 @@
+## 2026-11-21 原始自动记录输入状态
+
+OpenAPI 2.6.0 在 /usage/query 的响应声明可选 inputState（active/idle/unknown）和 foregroundOnly。旧数据字段缺省可读，CLI 复用该 JSON 接口。仅前台观察可查询，常规时长统计沿用原闲置阈值。
+
 # AI REST API 与并发
+
+## 2026-11-16 全功能原生接口与活动写入
+
+Server 0.2.9、OpenAPI 2.4.0 增加 `/usage/query` POST、`/usage/status` GET、`/usage/settings` GET/PATCH、`/usage/applications` GET、`/usage/import` POST 与 `/usage/sync` POST。桌面和独立服务器通过原 Runtime 注入同一 DesktopUsage，继续由原 UsageStore 持有 SQLite。健康接口以 `capabilities.usageApi` 标明可用性。通用 api.mjs 支持这些端点。
+
+新增同步入口覆盖 discover、pair、disconnect、setEndpoint、ensureTasks，分别为 GET /sync/discover、POST /sync/pair、POST /sync/disconnect、PATCH /sync/endpoint、POST /sync/ensure-tasks，原 SyncBridge 执行配对、身份和配置持久化。OpenAPI 2.8.0 删除 POST /sync/resolve：同步冲突一律保留中心版本，不再有冲突候选。OpenAPI 2.5.0 移除日历账号与外部日历导入接口；ICS 订阅通过 PATCH /settings 的 calendarFeeds 管理。
+
+行为规则 POST /timelog/goals/{id}/count?date=YYYY-MM-DD 传 counter=trigger/action、step=1/-1、expectedUpdatedAt（初始 null），复用原 countBehavior 和当前业务日规则。状态从目标 GET 的 review 读取，过期计数返回 409。复用客户端计数和撤销语义，整包导入仍保留已存在回顾。
+
+脚本库支持 GET/POST /timelog/scripts、GET/PATCH/DELETE /timelog/scripts/{id}。修改和删除要求 expectedUpdatedAt，使用共享 saveGoalScript/removeGoalScript，与界面保存、同名、引用和并发校验一致。POST /timelog/scripts/inspect 读取代码元数据，POST /timelog/scripts/test 以 code/date/period/params 调用原 QuickJS 与 scriptHost，只读取真实业务及原自动观察。服务端目标判定仍由原中心拥有。
+
+服务器 /server/status、/server/shutdown 与 /sync/peers/{id} 已进入共享 OpenAPI。通用 CLI 通过任意路径和 JSON 文件调用全部上述入口。AI Decision 0.1.51 的 request_dayweave 将当前全部 API 暴露给 Gemini MCP 和原生主脑，无业务端点名单。
+
+query 请求直接使用原 UsageQuery 的 start/end、deviceId、search、before、limit，时间为 UTC epoch 毫秒。响应含 events、complete 和可选 next，下一页将 next 作为 before；同一起始时刻的观察保持在同一页。settings PATCH 合并原设置后调用 configure，import 接受 UsageEvent 数组并由原存储校验、按身份及 revision 去重，sync 复用原自动记录交换。
+
+AI Decision 0.1.51 从 API 获取电脑和手机观察，保留原设备/平台过滤、域名脱敏、区间并集与工具分页。原生 API 缺失或失败时返回 unavailable。时间记录创建、纠错、撤销调用已有 `/timelog/records` POST/PATCH/DELETE，使用原 ETag、expectedUpdatedAt 和动作账本。确认以实际服务器返回的时间戳读回，允许记录 updatedAt 由领域层生成。
+
+活动类别以用户当前保留的目录为准。`GET /timelog/activities` 共用 `activeActivity`，同时检查 archived 和 deletedAt。历史数据仍可引用已删除活动，AI 新写入以当前可用目录选择目标。此前 AI 适配器只检查 archived，将已软删除“吃饭”活动继续暴露给模型，整包导入又接受其历史引用，造成范围外补录。适配已改为原生目录查询及记录接口，删除状态参与执行校验。
+
+下节表格记录 2026-11-15 的核对结果，本次原生接口和 AI 读写路径进展以上文为准。
+
+## 全功能无头接口要求与当前覆盖
+
+2026-11-15 用户再次明确，Dayweave 全部功能均须开放可供 AI 调用的接口，范围包含服务器端，全部对应操作应支持无头执行。新增和修改功能需要同时落实领域实现、接口契约、OpenAPI、CLI 调用和无头验收。项目 AGENTS.md、设计文档和项目日志均随改动提交并推送到 GitHub。
+
+本次在 OMEN、Mac、ROG 核对同一项目的 Git 状态和日志。Mac 的最新部署记录已提交到 GitHub，OMEN 从该分支快进合入。ROG 项目目录无未提交文档，其提交已包含在当前历史中。ROG 的源码日志停留在较早版本，实际运行包通过认证 GET /health 核实为 Server 0.2.8、appVersion 0.5.11、mode=server。运行服务 GET /openapi.json 返回 2.3.0，包含 63 个路径。检查时 Dayweave GUI 进程数为零。
+
+桌面、AI-tools 和独立服务器共用 electron/headless-runtime.ts 的 Runtime、StateService、DesktopSync、DesktopUsage 和 startApi。服务器已具备独立无界面运行能力，接口覆盖仍有待补齐部分。
+
+| 功能                                                | 当前接口与无头能力                                                                                                                   | 待补齐部分                                                                                             |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| 任务、清单、子任务、完成/恢复、重复规则、日计划分组 | 本机 REST、OpenAPI 和通用 CLI 已覆盖主要操作，写入进入原 StateService 队列                                                           | 后续字段和动作继续逐项核对界面与接口覆盖                                                               |
+| 时间活动、历史记录、计时、目标与统计                | REST 已支持记录增改删、补空档、计时 start/configure/next/pause/resume/stop/cancel、目标管理及手动目标勾选                            | AI Decision 当前业务命令只接入其中一部分，完整计时控制仍需接入                                         |
+| 行为规则触发/执行计数与撤销                         | 客户端已有领域动作，REST 可查询回顾和管理规则                                                                                        | REST 明确拒绝 review/reviewStatus/behaviorReviews 写入，整包导入保留原回顾，计数与撤销缺少无头写入入口 |
+| 电脑、手机自动记录                                  | 服务端已有 UsageStore/DesktopUsage、加密 /usage 同步和 /usage/status 管理健康查询，桌面经 usage:* IPC 查询、配置、导入和读取应用目录 | 本机 REST/CLI 缺少对应业务查询和管理入口；AI Decision 仍通过 SQLite 只读适配查询 usage.db              |
+| 目标脚本库与试运行                                  | 中心已执行 QuickJS 脚本，目标 REST 可引用已存在的 scriptId 并读取结果，完整 JSON 导入导出可携带脚本库                                | 专用脚本库管理和试运行 REST/CLI 尚未覆盖界面动作                                                       |
+| 日程、课程、RRULE、ICS 订阅                         | /events、/schedule、/recurrences；ICS 订阅为 PATCH /settings 的 calendarFeeds                                                        | 无                                                                                                     |
+| 设备同步                                            | 本机 REST 已有 status/invite/hub/now 和设备 revoke，配对等另有加密协议；桌面 IPC 还支持 discover/pair/disconnect/setEndpoint         | 本机 REST/CLI 尚未覆盖全部设备管理动作（冲突处理已取消，中心优先）                                     |
+| 服务器运维                                          | 已有认证 /server/status、/usage/status、/server/shutdown 和 Server admin CLI                                                         | 这些服务器扩展端点及设备 revoke 尚未完整进入运行服务共用的 OpenAPI                                     |
+
+### 当前 AI Decision 的调用依赖
+
+常驻决策流程由模型提交业务命令，经 WSL controller 校验、持久化动作及依赖后，派发给 ROG Windows Node。Node 的 ai_decision.dayweave.Dayweave 读取本机用户 profile 的 api.json，使用 Bearer 令牌访问 http://127.0.0.1:49731/api/v1。ROG 实测 Node 的 dayweave.enabled 和 write_enabled 均为 true，api_file 与 usage_db 均未覆盖默认值。
+
+任务和时间读取主要使用 GET /export 与 GET /context。写入按操作使用 /tasks、完成/恢复/重复专用动作、/plan-groups、/timelog/goals、记录 PATCH、timer/configure 或带 If-Match 的合并导入。Node 另以自己的 dayweave.sqlite3 保存动作意图、幂等身份和回执，结果未知时只读核对。
+
+电脑与手机自动记录查询走 ai_decision.dayweave_usage，直接以 SQLite mode=ro、PRAGMA query_only=ON 读取原 Dayweave profile 的 usage.db。这使当前 AI 读取额外依赖 Dayweave SQLite 表结构及本机文件权限。通用外部 AI 可通过项目 scripts/api.mjs 或打包的 api.mjs 调用已开放 REST，远程访问可经 SSH 转发进入同一回环服务。
+
+Dayweave 已有完整计时控制接口，AI Decision 当前 UpTimerChange 只允许 fill_gap、correct_record、restore 和 link_task，其中 timer 目标仅用于关联任务。模型可调用的业务工具范围需要继续扩展，才能使用 Dayweave 全部接口能力。
+
+### 缺口补齐与验收
+
+接口复用现有领域操作及持久化队列，保留版本冲突、时间占用和引用校验。涉及外部账号授权或系统权限时，提供授权状态、请求及结果接入接口，并明确实际需要用户参与的步骤。每项功能在隔离 profile 下验证 CLI/HTTP 调用、持久化读回、并发失败及重启后状态，服务器路径使用独立 Node 进程验证。按功能核对客户端动作、服务器实现、接口、OpenAPI 与 AI 消费端的覆盖，缺口持续保留在 AGENTS.md Active Work。
+
+## 现有 REST 基础契约
 
 Windows / macOS 桌面进程提供 `http://127.0.0.1:<port>/api/v1`，默认端口 49731。端口被占用时选择空闲端口，并将实际地址写入用户数据目录 `api.json`。`DAYWEAVE_API_PORT` 可为当前进程指定端口；`DAYWEAVE_API_DISABLE=1` 可关闭接口。移动端暂不运行 HTTP 服务。
 
@@ -15,6 +74,8 @@ OpenAPI 文档由 `src/api-contract.ts` 生成到 `docs/api/openapi.json`，运�
 `/health` 从运行包元数据读取真实版本。独立服务器的 version 为服务器版本、appVersion 为共享客户端领域版本，并携带 mode=server/sourceCommit。服务器扩展受认证的 `/server/status`、`/usage/status`、`/server/shutdown`，撤销设备用 `DELETE /sync/peers/{id}` 调用原 revoke；其余完整业务API不变。服务器端口冲突失败，桌面保持原空闲端口回退；管理与CLI的具体契约见 `server/README.md` 和 `server.md`。
 
 0.3 新增 /context、/schedule/_、/timelog/_ 与 /tasks/{id}/track。ROG 独立服务使用相同状态队列和 profile 进程锁；见 docs/api/README.md。
+
+行为规则在 `/timelog/goals` 用 `kind: "behaviorRule"`、`period: "day"`、`trigger` 和 `action` 表示。查询按 `date` 返回 `review`（含 `triggered`、`executed` 与派生 `status`，未计数为 null），`/context` 的当前及上一期返回 `reviewStatus`。当前实现只接受 Dayweave 客户端写入回顾，REST 尚缺计数及撤销入口，整份 `POST /import` 保留已有回顾。此项已列入全功能无头接口待补齐范围。
 
 任务 API 使用 dates/difficulty；子任务新增、PATCH、DELETE 有基于稳定 ID 的专用路由，完成动作共用领域规则。重复配置通过 PUT/DELETE /tasks/{id}/repeat，窗口通过 POST /repeat-rules/generate（through）请求中心。所有操作保留 If-Match；GET /tasks?date=YYYY-MM-DD&view=today 是精确业务日查询。完整模型与升级边界见 task-system.md。
 
@@ -53,3 +114,27 @@ AI Decision 交接：`Proposal.uptimer_changes` 的 `kind=link_task` 以 `target
 ### 源码验证与交付边界
 
 2026-11-06 `npm test` 完整 195 项、`npm run check` 和涉及文件的 Prettier/diff 检查通过。`tests/timer-api.test.ts` 新增 6 项实际 loopback HTTP + StateService/FileStore 隔离回归：有暂停片段的历史记录建立/改绑/解绑与多记录查重、缺失/删除/非法任务原子拒绝和历史引用兼容、并发 UI 编辑及双写围栏、运行/暂停计时完整快照不变性/持久化/已结束错误、预存 ID 创建+无子任务完成及真实完成时间、读取与写队列之间倒计时到期不能复活。另核验备份/导入、同步文档往返，完整套件涵盖 v1 引用迁移和原加密同步。到期竞争用例控制测试时钟，其余使用隔离样例，均不读写生产任务或计时。没有打包/生产安装/物理设备或新 UI 验收；AI Decision 的具体实现及联调由其原对话拥有。
+
+## 手动排序（2026-12-02，OpenAPI 2.10.0 源码）
+
+任务排序只保留手动 `order`，共享选择器不再接受日期/难度排序参数；`GET /tasks` 与客户端沿用相同顺序，含 upcoming，不再强制按日期排序。既有完成状态和置顶分组继续保留。CLI 通过现有 `PATCH /tasks/{id}` 的 `order` 写入手动顺序，不增加排序模式接口。
+
+`POST/PATCH /tasks` 不再接受 `priority`，严格校验返回 400。旧任务/重复模板中的可选 `priority` 仅用于读档、导入及同步兼容，OpenAPI 标记 deprecated；不参与展示、编辑、复制或排序。数据/配对格式不变。本次为源码与隔离验证，尚未构建、发布或安装。
+
+## 经验与目标归档（2026-12-02，OpenAPI 2.11.0）
+
+经验是纯文本，POST `/timelog/goals` 发送 `{"name":"先开始","kind":"experience","description":"先做两分钟，再决定是否继续"}`，不填写 period。GET 返回的 periodKey/progress/target/met 为 null；context 的 current/previous 为 null。经验不参与热力图、上期达标数和脚本判定数据。
+
+归档/恢复复用 PATCH `/timelog/goals/{id}`，请求为 `{"expectedUpdatedAt":当前更新时间,"archived":true}`（恢复用 false）。省略 archived 保持当前状态，包括修改完成视图中的文本/规则。归档保留历史数据，已归档目标不能继续计数/手动勾选；当期达标不会自动归档。缺少 expectedUpdatedAt 返回 428，过期返回 409。GET `/timelog/goals?status=active|completed|all` 缺省 all，分别对应进行/完成/全部；单目标 GET 仍可直接读取。
+
+CLI 使用既有 `--body-file` 和原生路径，无须新增另一套业务命令：
+
+```sh
+node scripts/api.mjs --profile /path/to/isolated-profile --body-file /tmp/.agents/dayweave-goal.json POST /timelog/goals
+node scripts/api.mjs --profile /path/to/isolated-profile GET '/timelog/goals?status=completed'
+node scripts/api.mjs --profile /path/to/isolated-profile --body-file /tmp/.agents/dayweave-archive.json PATCH /timelog/goals/GOAL_ID
+```
+
+新 kind 要求中心和客户端配套升级；先升级中心，保留原 profile 和配对，不能让旧客户端编辑新类型。无头验收使用真实 StateService/API 及上述 CLI，覆盖并发拒绝、归档后编辑、恢复、备份/delta/同步往返和最终落盘，不接触生产数据。
+
+所有目标类型统一提供短标题 `name` 与独立多行介绍 `description`（最多 10000 字符），编辑器按待办的标题/具体内容分开输入。省略介绍兼容旧目标；PATCH 省略保留、空字符串清空。卡片标题与正文分开，普通目标介绍最多预览三行，完整内容在同一个编辑器中查看；经验使用整行文本卡片。

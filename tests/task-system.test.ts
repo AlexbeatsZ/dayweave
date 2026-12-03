@@ -1,3 +1,4 @@
+import { stateWithActivities } from './fixtures/activities';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
@@ -66,7 +67,7 @@ const withTask = (task = baseTask()): AppState => ({
   tasks: [task],
 });
 const merge = (base: AppState, incoming: AppState, hub: AppState) =>
-  fromDocument(mergeDocuments(toDocument(base), toDocument(incoming), toDocument(hub)).doc, hub);
+  fromDocument(mergeDocuments(toDocument(base), toDocument(incoming), toDocument(hub)), hub);
 
 test('finite dates expire without changing data; infinity and inbox have distinct membership', () => {
   const state = withTask();
@@ -77,18 +78,18 @@ test('finite dates expire without changing data; infinity and inbox have distinc
   );
   const before = structuredClone(state);
   assert.deepEqual(
-    selectTasks(state, 'all', '', 'manual', today).map((row) => row.title),
+    selectTasks(state, 'all', '', today).map((row) => row.title),
     ['复习生物化学', '长期'],
   );
   assert.deepEqual(
-    selectTasks(state, 'today', '', 'manual', today).map((row) => row.title),
+    selectTasks(state, 'today', '', today).map((row) => row.title),
     ['复习生物化学'],
   );
   assert.deepEqual(
     selectTasks(state, 'inbox').map((row) => row.title),
     ['待办'],
   );
-  assert.equal(selectTasks(state, 'all', '', 'manual', '2026-11-06').length, 1);
+  assert.equal(selectTasks(state, 'all', '', '2026-11-06').length, 1);
   assert.equal(selectTasks(state, 'all', '只在昨天').length, 1);
   assert.deepEqual(state, before);
   assert.throws(() =>
@@ -133,12 +134,10 @@ test('overview advances through eligible instances in numeric ID order, includin
   ];
   const snapshot = structuredClone(state);
   const visible = () =>
-    taskOverview(
-      selectTasks(state, 'all', '', 'date', today),
-      today,
-      repeatingTaskIds(state.tasks),
-    ).map((task) => task.id);
-  assert.deepEqual(visible(), ['another-0', 'series-2', 'independent-0']);
+    taskOverview(selectTasks(state, 'all', '', today), today, repeatingTaskIds(state.tasks)).map(
+      (task) => task.id,
+    );
+  assert.deepEqual(visible(), ['independent-0', 'series-2', 'another-0']);
   assert.deepEqual(state, snapshot);
   state.tasks.find((task) => task.id === 'series-1')!.dates[today] = null;
   assert.equal(visible().filter((id) => id.startsWith('series-'))[0], 'series-1');
@@ -147,7 +146,7 @@ test('overview advances through eligible instances in numeric ID order, includin
   state.tasks = toggleTask(state, 'series-2').tasks;
   assert.equal(visible().filter((id) => id.startsWith('series-'))[0], 'series-10');
   state.tasks = toggleTask(state, 'series-10').tasks;
-  assert.deepEqual(visible(), ['another-0', 'independent-0']);
+  assert.deepEqual(visible(), ['independent-0', 'another-0']);
   assert.equal(state.tasks.length, snapshot.tasks.length);
   assert.equal(state.repeatRules.length, 0);
 });
@@ -492,7 +491,7 @@ const legacyTask = (id: string, parentId: string | null = null) => {
 };
 test('v1 migration preserves all tasks/references, exact subtask IDs and unknown dates, with easy difficulty', () => {
   const legacy = {
-    ...emptyState(),
+    ...stateWithActivities(),
     version: 1,
     tasks: [
       legacyTask('root'),
@@ -541,6 +540,7 @@ test('v1 migration preserves all tasks/references, exact subtask IDs and unknown
   const migrated = stateSchema.parse(legacy);
   assert.equal(migrated.version, 2);
   assert.equal(migrated.tasks.length, 3);
+  assert.ok(migrated.tasks.every((row) => row.priority === 1));
   assert.equal(migrated.sessions[0].taskId, migrated.tasks[0].id);
   assert.equal(migrated.timelog.records[0].taskId, migrated.tasks[1].id);
   assert.equal(migrated.timelog.timer?.taskId, migrated.tasks[0].id);
@@ -568,10 +568,10 @@ test('v1 migration preserves all tasks/references, exact subtask IDs and unknown
   assert.equal(Object.keys(migrated.repeatRules[0].occurrences).length, 2);
   assert.deepEqual(stateSchema.parse(migrated), migrated);
   assert.deepEqual(stateSchema.parse(legacy), migrated);
-  const oldDoc: ReturnType<typeof toDocument> = { ...toDocument(emptyState()) };
+  const oldDoc: ReturnType<typeof toDocument> = { ...toDocument(stateWithActivities()) };
   for (const task of legacy.tasks) oldDoc[`tasks/${task.id}`] = task;
   oldDoc['sessions/session'] = legacy.sessions[0];
-  const baseline = fromDocument(migrateLegacyDocument(oldDoc), emptyState());
+  const baseline = fromDocument(migrateLegacyDocument(oldDoc), stateWithActivities());
   assert.deepEqual(
     baseline.tasks.map((row) => row.id),
     migrated.tasks.map((row) => row.id),
@@ -748,10 +748,7 @@ test('the first v1 file and sync baseline survive migration with pairing, sequen
     assert.equal(client.config.key, config.key);
     assert.equal(client.config.hubId, config.hubId);
     assert.equal(preserved, JSON.stringify(config));
-    assert.equal(client.config.conflicts.length, 1);
-    assert.equal(client.config.conflicts[0].field, '*');
-    assert.equal((client.config.conflicts[0].local as { title: string }).title, '保留候选');
-    assert.equal(client.config.conflicts[0].key, 'tasks/' + state.tasks[0].id);
+    assert.equal('conflicts' in client.config, false);
     assert.ok(client.config.base?.['tasks/' + state.tasks[0].id]);
   } finally {
     await rm(directory, { recursive: true, force: true });

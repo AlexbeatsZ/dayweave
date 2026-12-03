@@ -1,5 +1,4 @@
 import { createServer, type Server } from 'node:http';
-import { mkdir, readFile, open, rename } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import Bonjour from 'bonjour-service';
@@ -13,48 +12,43 @@ import {
   toDocument,
 } from '../src/sync/document.js';
 import { generateRepeatedTasks } from '../src/task-repeat.js';
-import { dateSchema, stateSchema } from '../src/model.js';
+import { dateSchema, stateSchema, type AppState } from '../src/model.js';
 import type { Peer, SyncBridge, SyncRequest, SyncStatus } from '../src/sync/types.js';
 import type { StateService } from './state-service.js';
+import { WatchHub } from './watch.js';
 import type { UsageReplica, UsageExchange } from '../src/usage/sync.js';
+import { CalendarFeed } from './calendar-feed.js';
+import { preserveOnce, readOptional, writeAtomic } from './files.js';
+
+function projectGoalResults(state: AppState, segments: boolean): AppState {
+  const rows = state.timelog.goalResults;
+  if (segments || !rows?.some((row) => row.segments)) return state;
+  return {
+    ...state,
+    timelog: {
+      ...state.timelog,
+      goalResults: rows.map(({ segments: _segments, ...row }) => row),
+    },
+  };
+}
 
 export function syncFiles(directory: string) {
   const file = path.join(directory, 'sync.json');
   return {
-    async preserve(content: string) {
-      try {
-        const handle = await open(path.join(directory, 'sync.before-task-v2.json'), 'wx', 0o600);
-        try {
-          await handle.writeFile(content, 'utf8');
-          await handle.sync();
-        } finally {
-          await handle.close();
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      }
-    },
-    async read() {
-      try {
-        return await readFile(file, 'utf8');
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-        throw error;
-      }
-    },
-    async write(content: string) {
-      await mkdir(directory, { recursive: true });
-      const handle = await open(file + '.tmp', 'w', 0o600);
-      try {
-        await handle.writeFile(content, 'utf8');
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await rename(file + '.tmp', file);
-    },
+    preserve: (content: string, name = 'sync.before-task-v2.json') =>
+      preserveOnce(path.join(directory, name), content),
+    read: () => readOptional(file),
+    write: (content: string) => writeAtomic(file, content),
   };
 }
+const isTailnet = (address: string) => {
+  const [a, b] = address.split('.').map(Number);
+  return a === 100 && b >= 64 && b <= 127;
+};
+/**
+ * Addresses offered in invitations, in the order clients try them. Tailscale comes first: it
+ * reaches the hub from any network, while the hub's LAN port may be firewalled or off-site.
+ */
 export function lanAddresses(port: number) {
   const addresses: { address: string; score: number }[] = [];
   for (const [name, list] of Object.entries(os.networkInterfaces()))
@@ -63,13 +57,13 @@ export function lanAddresses(port: number) {
         try {
           addresses.push({
             address: localEndpoint(`http://${entry.address}:${port}`),
-            score: /wlan|wi-?fi|wireless|^en0$/i.test(name)
+            score: isTailnet(entry.address)
               ? 0
-              : entry.address.startsWith('100.')
-                ? 20
+              : /wlan|wi-?fi|wireless|^en0$/i.test(name)
+                ? 10
                 : entry.address.startsWith('169.254.')
                   ? 30
-                  : 10,
+                  : 20,
           });
         } catch {
           /* Public interfaces are not advertised. */
@@ -80,6 +74,7 @@ export function lanAddresses(port: number) {
 
 export class DesktopSync implements SyncBridge {
   usage?: UsageReplica;
+  readonly watch: WatchHub;
   refreshUsage?: () => Promise<void>;
   readonly client: SyncClient;
   private server?: Server;
@@ -88,6 +83,8 @@ export class DesktopSync implements SyncBridge {
   private unsubscribe?: () => void;
   private generating = false;
   private repeatTimer?: ReturnType<typeof setInterval>;
+  private saveDue?: ReturnType<typeof setTimeout>;
+  private readonly concurrentRequests = new Set<Promise<void>>();
   constructor(
     readonly service: StateService,
     readonly directory: string,
@@ -102,39 +99,48 @@ export class DesktopSync implements SyncBridge {
       fetchEnvelope,
       os.hostname(),
     );
-    this.scheduler = new SyncScheduler(() => this.client.now());
+    this.scheduler = new SyncScheduler(async () => !(await this.client.now()).error);
+    this.watch = new WatchHub(service, directory);
+  }
+  private get activeHub() {
+    const c = this.client.config;
+    return !!(c.enabled && c.hub);
+  }
+  private readonly reportError = (error: unknown) => {
+    this.client.error = String(error);
+  };
+  /** Hub-owned maintenance after changes and each minute: recurring tasks and events. */
+  private maintain() {
+    if (!this.activeHub) return;
+    if (this.generating) return;
+    this.generating = true;
+    void this.service
+      .mutate((state) => generateRepeatedTasks(state))
+      .catch(this.reportError)
+      .finally(() => {
+        this.generating = false;
+      });
+  }
+  /** Peer sequences from read-only polls are flushed in batches; replaying a poll changes nothing. */
+  private deferSave() {
+    this.saveDue ??= setTimeout(() => {
+      this.saveDue = undefined;
+      void this.client.exclusive(() => this.client.save()).catch(this.reportError);
+    }, 30000);
+    this.saveDue.unref();
   }
   async initialize() {
     await this.client.load();
-    if (this.client.config.enabled && this.client.config.hub) await this.listen();
+    if (this.activeHub) await this.listen();
     this.unsubscribe = this.service.subscribe(() => {
       this.scheduler.request();
-      if (this.client.config.enabled && this.client.config.hub && !this.generating) {
-        this.generating = true;
-        void this.service
-          .mutate((state) => generateRepeatedTasks(state))
-          .catch((error) => {
-            this.client.error = String(error);
-          })
-          .finally(() => {
-            this.generating = false;
-          });
-      }
+      this.maintain();
     });
     this.scheduler.start();
-    {
-      if (this.client.config.hub)
-        await this.service.mutate((state) => generateRepeatedTasks(state));
-      this.repeatTimer = setInterval(() => {
-        if (this.client.config.enabled && this.client.config.hub)
-          void this.service
-            .mutate((state) => generateRepeatedTasks(state))
-            .catch((error) => {
-              this.client.error = String(error);
-            });
-      }, 60000);
-      this.repeatTimer.unref();
-    }
+    if (this.activeHub) await this.service.mutate((state) => generateRepeatedTasks(state));
+    this.repeatTimer = setInterval(() => this.maintain(), 60000);
+    this.repeatTimer.unref();
+    if (this.activeHub) this.maintain();
     return this;
   }
   async status(): Promise<SyncStatus> {
@@ -203,10 +209,6 @@ export class DesktopSync implements SyncBridge {
     await this.client.setEndpoint(endpoint);
     return this.now();
   }
-  async resolve(index: number, keepLocal: boolean) {
-    await this.client.resolve(index, keepLocal);
-    return this.status();
-  }
   async disconnect() {
     await this.stopServer();
     await this.client.disconnect();
@@ -236,12 +238,26 @@ export class DesktopSync implements SyncBridge {
   }
   private async listen() {
     const c = this.client.config;
+    const calendar = new CalendarFeed(this.service);
     const server = createServer((request, response) => {
       response.setHeader('Cache-Control', 'no-store');
       response.setHeader('X-Content-Type-Options', 'nosniff');
+      if (request.url?.startsWith('/calendar/')) {
+        request.resume();
+        void calendar
+          .serve(request, response)
+          .then((handled) => {
+            if (!handled) response.writeHead(404).end();
+          })
+          .catch(() => {
+            if (!response.headersSent) response.writeHead(500).end();
+            else response.destroy();
+          });
+        return;
+      }
       if (
         request.method !== 'POST' ||
-        !['/pair', '/sync', '/usage'].includes(request.url ?? '') ||
+        !['/pair', '/sync', '/usage', '/watch'].includes(request.url ?? '') ||
         request.headers.origin
       ) {
         response.writeHead(403).end();
@@ -257,7 +273,7 @@ export class DesktopSync implements SyncBridge {
         else chunks.push(chunk);
       });
       request.on('end', () => {
-        void this.client.exclusive(async () => {
+        const handle = async () => {
           let failureStatus = 401;
           try {
             const envelope = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Envelope;
@@ -285,6 +301,18 @@ export class DesktopSync implements SyncBridge {
             } else {
               const peer = hub.clients[envelope.clientId];
               if (!peer) throw new Error('设备未配对');
+              if (route === '/watch') {
+                // Watch commands carry their own ids and the hub keeps a ledger, so they don't share
+                // the business sync sequence the phone's WebView reserves in blocks.
+                const value = await openEnvelope<unknown>(envelope, peer.key, route);
+                failureStatus = 500;
+                const reply = await this.watch.exchange(envelope.clientId, value);
+                result = await seal(reply, peer.key, route + ':reply', envelope.clientId);
+                response
+                  .writeHead(200, { 'Content-Type': 'application/json' })
+                  .end(JSON.stringify(result));
+                return;
+              }
               if (route === '/usage') {
                 if (!this.usage) throw new Error('自动记录存储尚未就绪');
                 const request = await openEnvelope<UsageExchange>(envelope, peer.key, route);
@@ -299,7 +327,7 @@ export class DesktopSync implements SyncBridge {
               const value = await openEnvelope<SyncRequest>(envelope, peer.key, route);
               if (!Number.isSafeInteger(value.seq) || value.seq <= peer.seq)
                 throw new Error('拒绝重放消息');
-              if (value.protocol !== 2) {
+              if (value.protocol !== 3) {
                 response.writeHead(409).end();
                 return;
               }
@@ -308,8 +336,9 @@ export class DesktopSync implements SyncBridge {
               peer.seq = value.seq;
               if (typeof value.name === 'string' && value.name.length <= 100)
                 peer.name = value.name;
-              await this.client.save();
-              let conflicts: ReturnType<typeof mergeDocuments>['conflicts'] = [];
+              // Writes persist the sequence before merging, so a replayed state is rejected.
+              if (value.state) await this.client.save();
+              else this.deferSave();
               const snapshot = value.state
                 ? await this.service.mutate((current) => {
                     const incoming = toDocument(stateSchema.parse(value.state));
@@ -318,26 +347,37 @@ export class DesktopSync implements SyncBridge {
                       throw new Error('基础文档无效');
                     for (const key of Object.keys(base))
                       if (!isDocumentKey(key)) throw new Error('基础文档字段无效');
-                    const merged = mergeDocuments(base, incoming, toDocument(current));
-                    conflicts = merged.conflicts;
+                    // Only the center writes computed results. A peer may have an older projection.
+                    const remote = toDocument(current);
+                    for (const key of new Set([...Object.keys(base), ...Object.keys(incoming)])) {
+                      if (key.startsWith('goalResults/')) {
+                        delete base[key];
+                        delete incoming[key];
+                      }
+                    }
                     return generateRepeatedTasks(
-                      reconcileTimeOverlaps(merged.doc, current, current, conflicts),
+                      reconcileTimeOverlaps(
+                        mergeDocuments(base, incoming, remote),
+                        current,
+                        current,
+                      ),
                       value.through,
                     );
                   })
-                : await this.service
-                    .mutate((current) => generateRepeatedTasks(current, value.through))
-                    .then(() => this.service.snapshot());
+                : value.through
+                  ? await this.service.mutate((current) =>
+                      generateRepeatedTasks(current, value.through),
+                    )
+                  : await this.service.snapshot();
               const changed = !!value.state || snapshot.revision !== value.revision;
+              const replyState = projectGoalResults(snapshot.state, value.scriptSegments === true);
               result = await seal(
                 {
-                  protocol: 2,
+                  protocol: 3,
                   seq: value.seq,
                   hubId: c.deviceId,
                   revision: snapshot.revision,
-                  ...(changed
-                    ? { state: snapshot.state, base: toDocument(snapshot.state), conflicts }
-                    : {}),
+                  ...(changed ? { state: replyState, base: toDocument(replyState) } : {}),
                 },
                 peer.key,
                 route + ':reply',
@@ -350,7 +390,13 @@ export class DesktopSync implements SyncBridge {
           } catch {
             response.writeHead(failureStatus).end();
           }
-        });
+        };
+        // Observation exchanges run outside the business sync queue.
+        if (route !== '/usage') void this.client.exclusive(handle);
+        else {
+          const running = handle().finally(() => this.concurrentRequests.delete(running));
+          this.concurrentRequests.add(running);
+        }
       });
     });
     server.requestTimeout = 20000;
@@ -365,7 +411,8 @@ export class DesktopSync implements SyncBridge {
     this.server = server;
     c.hub!.port = (server.address() as { port: number }).port;
     if (this.discovery) {
-      const address = lanAddresses(c.hub!.port)[0];
+      // mDNS is only meaningful on the physical LAN, never on the Tailscale interface.
+      const address = lanAddresses(c.hub!.port).find((item) => !isTailnet(new URL(item).hostname));
       const iface = address ? new URL(address).hostname : undefined;
       this.publisher = new Bonjour(
         iface
@@ -396,7 +443,13 @@ export class DesktopSync implements SyncBridge {
     clearInterval(this.repeatTimer);
     this.unsubscribe?.();
     await this.stopServer();
+    await Promise.all(this.concurrentRequests);
     // Includes queued authenticated requests and an exchange already started by the scheduler.
-    await this.client.exclusive(async () => {});
+    await this.client.exclusive(async () => {
+      if (!this.saveDue) return;
+      clearTimeout(this.saveDue);
+      this.saveDue = undefined;
+      await this.client.save();
+    });
   }
 }

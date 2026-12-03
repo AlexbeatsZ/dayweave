@@ -2,8 +2,8 @@ import { Capacitor } from '@capacitor/core';
 import { nativeFiles as native } from './native-files';
 export const isMobileApp = Capacitor.isNativePlatform();
 
+/** Platform file actions come from the installed bridge (desktop preload or Android); browser fallback last. */
 export async function pickText(accept = '.json,.csv,.ics'): Promise<string | null> {
-  if (isMobileApp) return (await native.pickBackup()).content;
   if (window.clearlist?.pickText) return window.clearlist.pickText();
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
@@ -23,29 +23,22 @@ export async function exportText(
   name: string,
   data: string,
   mime = 'application/json',
-): Promise<void> {
-  if (isMobileApp) {
-    if (!(await native.exportBackup({ name, content: data, mime })).saved)
-      throw new Error('已取消导出');
-    return;
-  }
-  if (window.clearlist?.exportText) {
-    if (!(await window.clearlist.exportText(name, data))) throw new Error('已取消导出');
-    return;
-  }
+): Promise<boolean> {
+  // Cancelling the save dialog is a normal choice, not an error to report.
+  if (window.clearlist?.exportText) return window.clearlist.exportText(name, data, mime);
   const url = URL.createObjectURL(new Blob([data], { type: mime }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
 }
 export async function requestWidget() {
   return native.pinWidget();
 }
 
 export async function importFudan(): Promise<string | null> {
-  if (isMobileApp) return (await native.importFudan()).content;
   if (window.clearlist?.importFudan) return window.clearlist.importFudan();
   throw new Error('网站导入需要使用 Windows、macOS 或 Android 安装版；浏览器版请使用文件导入。');
 }

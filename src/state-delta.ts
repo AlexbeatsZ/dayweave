@@ -1,7 +1,21 @@
 import { z } from 'zod';
 import { mergeTaskEntity } from './task-merge.js';
-import { stateSchema, stateFields, type AppState } from './model.js';
+import { normalizeTaskChanges, stateSchema, stateFields, type AppState } from './model.js';
 import { stable } from './sync/document.js';
+import { finishDueTimer, type State as TimeState } from './timelog/domain.js';
+import { assertTimeOccupancy } from './timelog/occupancy.js';
+
+/**
+ * The single validation for a state transition, shared by the window store and the main-process
+ * StateService: task normalization, due countdown completion, schema and time occupancy.
+ * `receivedTime` is the occupancy baseline an incoming sync exchange is measured against.
+ */
+export function commitState(previous: AppState, next: AppState, receivedTime?: TimeState) {
+  const normalized = normalizeTaskChanges(next, previous);
+  const state = stateSchema.parse({ ...normalized, timelog: finishDueTimer(normalized.timelog) });
+  assertTimeOccupancy(receivedTime ?? previous.timelog, state.timelog);
+  return state;
+}
 
 const jsonObject = z.record(z.string().max(100), z.unknown());
 export const deltaSchema = z
@@ -10,7 +24,16 @@ export const deltaSchema = z
       .array(
         z
           .object({
-            collection: z.enum(['tasks', 'lists', 'sessions', 'planGroups', 'repeatRules']),
+            collection: z.enum([
+              'tasks',
+              'lists',
+              'sessions',
+              'planGroups',
+              'repeatRules',
+              'calendarEvents',
+              'recurrences',
+              'calendarSubscriptions',
+            ]),
             id: z.string().min(1).max(100),
             before: jsonObject.nullable(),
             after: jsonObject.nullable(),
@@ -44,7 +67,16 @@ function diffRows(before: Row[], after: Row[]) {
 
 export function diffState(before: AppState, after: AppState): StateDelta {
   const delta: StateDelta = { entities: [] };
-  for (const collection of ['tasks', 'lists', 'sessions', 'planGroups', 'repeatRules'] as const) {
+  for (const collection of [
+    'tasks',
+    'lists',
+    'sessions',
+    'planGroups',
+    'repeatRules',
+    'calendarEvents',
+    'recurrences',
+    'calendarSubscriptions',
+  ] as const) {
     delta.entities.push(
       ...diffRows(before[collection], after[collection]).map((change) => ({
         collection,
@@ -126,7 +158,11 @@ export function applyDelta(state: AppState, value: StateDelta, strict = true): A
     }
   };
   for (const change of delta.entities)
-    applyChange(next[change.collection], change, change.collection === 'tasks');
+    applyChange(
+      next[change.collection],
+      change,
+      change.collection === 'tasks' || change.collection === 'calendarEvents',
+    );
   if (delta.settings) patch(next.settings, delta.settings.before, delta.settings.after);
   if (delta.timer) {
     if (strict && !equal(next.timer, delta.timer.before) && !equal(next.timer, delta.timer.after))
@@ -147,14 +183,14 @@ export function applyDelta(state: AppState, value: StateDelta, strict = true): A
       const changed = after[module] as unknown as Record<string, unknown>;
       const collections =
         module === 'timelog'
-          ? ['activities', 'records', 'goals', 'scripts', 'goalResults']
+          ? ['activities', 'records', 'goals', 'scripts', 'goalResults', 'behaviorReviews']
           : module === 'schedule'
             ? ['courses', 'events']
             : [];
       for (const field of new Set([...Object.keys(previous), ...Object.keys(changed)])) {
         if (equal(previous[field], changed[field])) continue;
         if (collections.includes(field)) {
-          // Optional collections (scripts, goalResults) are omitted while empty.
+          // Optional collections are omitted while empty.
           const oldRows = (previous[field] ?? []) as Row[];
           const newRows = (changed[field] ?? []) as Row[];
           current[field] ??= [];

@@ -199,6 +199,9 @@
   .desktop-shell[data-section='tasks'] .phone-content > * {
     max-width: 1080px;
   }
+  .desktop-shell .phone-content > .next-class.compact {
+    margin-inline: auto;
+  }
   .desktop-shell .phone-week {
     width: 100%;
     margin: 0 auto 18px;
@@ -220,9 +223,6 @@
   .desktop-shell .phone-section-heading h2 {
     margin-right: auto;
     font-size: 14px;
-  }
-  .desktop-shell .phone-section-heading select {
-    font-size: 12px;
   }
   .desktop-shell .phone-tasks .task-row {
     padding: 15px 12px;

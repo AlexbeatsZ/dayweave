@@ -1,6 +1,6 @@
+import { stateWithActivities } from '../fixtures/activities';
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
-import { emptyState } from '../../src/model';
 import { goalResultId, scriptBasis, type ScriptGoal } from '../../src/timelog/domain';
 import { setDayStart, setTimeZone, wallTime } from '../../src/timezone';
 
@@ -11,7 +11,7 @@ setDayStart('00:00');
 const at = (time: string) => wallTime(DAY, time);
 
 async function seed(page: Page) {
-  const state = emptyState();
+  const state = stateWithActivities();
   state.settings.theme = 'dark';
   state.timelog.records = [
     {
@@ -42,7 +42,7 @@ async function seed(page: Page) {
       updatedAt: 1,
       kind: 'script',
       scriptId: 'focus',
-      params: { apps: ['bilibili'] },
+      params: { study: ['study'], apps: ['bilibili'] },
     },
   ];
   // The hub computes and distributes results; this device only displays them.
@@ -54,6 +54,10 @@ async function seed(page: Page) {
       met: true,
       progress: 0.8,
       note: '中心计算的结果',
+      segments: Array.from({ length: 24 }, (_, hour) => ({
+        label: `${String(hour).padStart(2, '0')}:00`,
+        status: hour === 9 ? 'missed' : hour >= 14 ? 'pending' : 'met',
+      })),
       basis: scriptBasis(state.timelog, state.timelog.goals[0] as ScriptGoal),
       updatedAt: 1,
     },
@@ -120,9 +124,19 @@ async function seed(page: Page) {
     { state, usage },
   );
   await page.goto('/');
-  await page.getByRole('button', { name: '记录', exact: true }).click();
-  await page.getByRole('tab', { name: '目标', exact: true }).click();
+  await page.getByRole('button', { name: '目标', exact: true }).click();
 }
+
+test('script goal shows a separate status for every hour', async ({ page }) => {
+  await seed(page);
+  const card = page.locator('.goal-card', { hasText: '专心学习' });
+  const segments = card.locator('.goal-segments');
+  await expect(segments.locator('span')).toHaveCount(24);
+  await expect(segments.locator('[data-status="missed"]')).toHaveAttribute(
+    'title',
+    '09:00 · 未达标',
+  );
+});
 
 test('goal cards show hub results; the editor test-runs scripts in the QuickJS sandbox with local records and usage', async ({
   page,
@@ -132,7 +146,6 @@ test('goal cards show hub results; the editor test-runs scripts in the QuickJS s
   const card = page.locator('.goal-card', { hasText: '专心学习' });
   await expect(card).toContainText('中心计算的结果');
   await expect(card).toContainText('学习时少用无关软件');
-
   await card.getByRole('button', { name: '编辑目标 专心学习' }).click();
   await expect(page.getByRole('radio', { name: /学习时少用无关软件/ })).toHaveAttribute(
     'aria-checked',

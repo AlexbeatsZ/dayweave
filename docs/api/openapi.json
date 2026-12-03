@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Dayweave AI API",
-    "version": "2.2.0",
+    "version": "2.11.0",
     "description": "时织 Windows/macOS 本机接口。应用运行时可用；实际地址与令牌见设置或用户数据目录 api.json。默认不对局域网开放。所有写入先持久化再通知界面；DELETE 任务为软删除。"
   },
   "servers": [
@@ -33,6 +33,7 @@
           "estimatedMinutes": { "nullable": true, "type": "number", "minimum": 0 },
           "actualMinutes": { "nullable": true, "type": "number", "minimum": 0 },
           "difficulty": { "default": "easy", "type": "string", "enum": ["easy", "medium", "hard"] },
+          "priority": { "deprecated": true, "type": "integer", "minimum": 0, "maximum": 3 },
           "listId": { "type": "string", "minLength": 1, "maxLength": 100 },
           "dates": {
             "type": "object",
@@ -158,6 +159,101 @@
         ],
         "additionalProperties": false
       },
+      "Event": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "type": {
+            "type": "string",
+            "enum": ["course", "exam", "presentation", "meeting", "other"]
+          },
+          "notes": { "default": "", "type": "string", "maxLength": 50000 },
+          "location": { "default": "", "type": "string", "maxLength": 500 },
+          "teacher": { "default": "", "type": "string", "maxLength": 300 },
+          "color": { "default": "#4264b2", "type": "string", "pattern": "^#[\\da-f]{6}$" },
+          "allDay": { "type": "boolean" },
+          "periods": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                  { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                ]
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "precision": {
+            "type": "object",
+            "properties": {
+              "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+              "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+            },
+            "required": ["start", "end"],
+            "additionalProperties": false
+          },
+          "durationDays": { "default": 1, "type": "integer", "minimum": 1, "maximum": 366 },
+          "timeZone": { "type": "string", "maxLength": 100 },
+          "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "recurrenceId": { "default": null, "nullable": true, "type": "string", "maxLength": 150 },
+          "source": {
+            "default": null,
+            "nullable": true,
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "enum": ["legacy-course", "legacy-event", "calendar"] },
+              "id": { "type": "string", "maxLength": 500 },
+              "uid": { "type": "string", "maxLength": 2000 },
+              "fingerprint": { "type": "string", "maxLength": 100000 },
+              "revision": { "type": "string", "maxLength": 100000 },
+              "cancelled": { "type": "boolean" }
+            },
+            "required": ["kind", "id", "uid", "fingerprint"],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "deletedAt": {
+            "nullable": true,
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "title",
+          "type",
+          "notes",
+          "location",
+          "teacher",
+          "color",
+          "allDay",
+          "periods",
+          "durationDays",
+          "timeZone",
+          "id",
+          "date",
+          "recurrenceId",
+          "source",
+          "createdAt",
+          "updatedAt",
+          "deletedAt"
+        ],
+        "additionalProperties": false
+      },
       "List": {
         "type": "object",
         "properties": {
@@ -218,7 +314,7 @@
           "timelog": {},
           "schedule": {
             "default": {
-              "semesterStart": "2026-11-09",
+              "semesterStart": "2026-11-30",
               "totalWeeks": 20,
               "timeZone": "Asia/Shanghai",
               "displayDays": "auto",
@@ -440,6 +536,7 @@
                   "type": "string",
                   "enum": ["easy", "medium", "hard"]
                 },
+                "priority": { "deprecated": true, "type": "integer", "minimum": 0, "maximum": 3 },
                 "listId": { "type": "string", "minLength": 1, "maxLength": 100 },
                 "dates": {
                   "type": "object",
@@ -566,6 +663,437 @@
               "additionalProperties": false
             }
           },
+          "calendarEvents": {
+            "default": [],
+            "maxItems": 100000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                "type": {
+                  "type": "string",
+                  "enum": ["course", "exam", "presentation", "meeting", "other"]
+                },
+                "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                "location": { "default": "", "type": "string", "maxLength": 500 },
+                "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                "color": { "default": "#4264b2", "type": "string", "pattern": "^#[\\da-f]{6}$" },
+                "allDay": { "type": "boolean" },
+                "periods": {
+                  "maxItems": 30,
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                        { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                      ]
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                },
+                "precision": {
+                  "type": "object",
+                  "properties": {
+                    "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                    "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                  },
+                  "required": ["start", "end"],
+                  "additionalProperties": false
+                },
+                "durationDays": { "default": 1, "type": "integer", "minimum": 1, "maximum": 366 },
+                "timeZone": { "type": "string", "maxLength": 100 },
+                "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+                "recurrenceId": {
+                  "default": null,
+                  "nullable": true,
+                  "type": "string",
+                  "maxLength": 150
+                },
+                "source": {
+                  "default": null,
+                  "nullable": true,
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["legacy-course", "legacy-event", "calendar"]
+                    },
+                    "id": { "type": "string", "maxLength": 500 },
+                    "uid": { "type": "string", "maxLength": 2000 },
+                    "fingerprint": { "type": "string", "maxLength": 100000 },
+                    "revision": { "type": "string", "maxLength": 100000 },
+                    "cancelled": { "type": "boolean" }
+                  },
+                  "required": ["kind", "id", "uid", "fingerprint"],
+                  "additionalProperties": false
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "deletedAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "title",
+                "type",
+                "notes",
+                "location",
+                "teacher",
+                "color",
+                "allDay",
+                "periods",
+                "durationDays",
+                "timeZone",
+                "id",
+                "date",
+                "recurrenceId",
+                "source",
+                "createdAt",
+                "updatedAt",
+                "deletedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "recurrences": {
+            "default": [],
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "prefix": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "target": { "type": "string", "enum": ["task", "event"] },
+                "definitions": {
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "dtstart": { "type": "string", "maxLength": 30 },
+                      "rrule": {
+                        "default": null,
+                        "nullable": true,
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      "rdate": {
+                        "default": [],
+                        "maxItems": 20000,
+                        "type": "array",
+                        "items": { "type": "string", "maxLength": 30 }
+                      },
+                      "exdate": {
+                        "default": [],
+                        "maxItems": 20000,
+                        "type": "array",
+                        "items": { "type": "string", "maxLength": 30 }
+                      },
+                      "timeZone": { "type": "string", "maxLength": 100 },
+                      "eventTemplate": {
+                        "type": "object",
+                        "properties": {
+                          "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                          "type": {
+                            "type": "string",
+                            "enum": ["course", "exam", "presentation", "meeting", "other"]
+                          },
+                          "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                          "location": { "default": "", "type": "string", "maxLength": 500 },
+                          "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                          "color": {
+                            "default": "#4264b2",
+                            "type": "string",
+                            "pattern": "^#[\\da-f]{6}$"
+                          },
+                          "allDay": { "type": "boolean" },
+                          "periods": {
+                            "maxItems": 30,
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                                  { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                                ]
+                              },
+                              "minItems": 2,
+                              "maxItems": 2
+                            }
+                          },
+                          "precision": {
+                            "type": "object",
+                            "properties": {
+                              "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                              "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                            },
+                            "required": ["start", "end"],
+                            "additionalProperties": false
+                          },
+                          "durationDays": {
+                            "default": 1,
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 366
+                          },
+                          "timeZone": { "type": "string", "maxLength": 100 }
+                        },
+                        "required": [
+                          "title",
+                          "type",
+                          "notes",
+                          "location",
+                          "teacher",
+                          "color",
+                          "allDay",
+                          "periods",
+                          "durationDays",
+                          "timeZone"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["dtstart", "rrule", "rdate", "exdate", "timeZone"],
+                    "additionalProperties": false
+                  }
+                },
+                "taskTemplate": {
+                  "type": "object",
+                  "properties": {
+                    "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                    "notes": { "type": "string", "maxLength": 50000 },
+                    "estimatedMinutes": { "nullable": true, "type": "number", "minimum": 0 },
+                    "difficulty": {
+                      "default": "easy",
+                      "type": "string",
+                      "enum": ["easy", "medium", "hard"]
+                    },
+                    "priority": {
+                      "deprecated": true,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3
+                    },
+                    "listId": { "type": "string", "minLength": 1, "maxLength": 100 },
+                    "tags": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": { "type": "string", "minLength": 1, "maxLength": 40 }
+                    },
+                    "subtasks": {
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                          "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                          "done": { "type": "boolean" },
+                          "completedAt": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "deletedAt": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "history": {
+                            "default": [],
+                            "maxItems": 100000,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                },
+                                "done": { "type": "boolean" }
+                              },
+                              "required": ["id", "at", "done"],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": ["id", "title", "done", "completedAt", "deletedAt", "history"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pinned": { "type": "boolean" },
+                    "order": { "type": "number" }
+                  },
+                  "required": [
+                    "title",
+                    "notes",
+                    "difficulty",
+                    "listId",
+                    "tags",
+                    "subtasks",
+                    "pinned",
+                    "order"
+                  ],
+                  "additionalProperties": false
+                },
+                "eventTemplate": {
+                  "type": "object",
+                  "properties": {
+                    "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                    "type": {
+                      "type": "string",
+                      "enum": ["course", "exam", "presentation", "meeting", "other"]
+                    },
+                    "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                    "location": { "default": "", "type": "string", "maxLength": 500 },
+                    "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                    "color": {
+                      "default": "#4264b2",
+                      "type": "string",
+                      "pattern": "^#[\\da-f]{6}$"
+                    },
+                    "allDay": { "type": "boolean" },
+                    "periods": {
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                            { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                          ]
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                      }
+                    },
+                    "precision": {
+                      "type": "object",
+                      "properties": {
+                        "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                        "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                      },
+                      "required": ["start", "end"],
+                      "additionalProperties": false
+                    },
+                    "durationDays": {
+                      "default": 1,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 366
+                    },
+                    "timeZone": { "type": "string", "maxLength": 100 }
+                  },
+                  "required": [
+                    "title",
+                    "type",
+                    "notes",
+                    "location",
+                    "teacher",
+                    "color",
+                    "allDay",
+                    "periods",
+                    "durationDays",
+                    "timeZone"
+                  ],
+                  "additionalProperties": false
+                },
+                "dateOffsets": {
+                  "default": [0],
+                  "minItems": 1,
+                  "maxItems": 366,
+                  "type": "array",
+                  "items": { "type": "integer", "minimum": 0, "maximum": 365 }
+                },
+                "occurrences": {
+                  "type": "object",
+                  "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 100 }
+                },
+                "enabled": { "type": "boolean" },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": [
+                "prefix",
+                "target",
+                "definitions",
+                "dateOffsets",
+                "occurrences",
+                "enabled",
+                "createdAt",
+                "updatedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "calendarSubscriptions": {
+            "default": [],
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "provider": { "type": "string", "enum": ["google", "microsoft", "apple", "ics"] },
+                "url": { "type": "string", "maxLength": 8000 },
+                "timeZone": { "type": "string", "maxLength": 100 },
+                "enabled": { "type": "boolean" },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "checkedAt": { "default": 0, "type": "number", "minimum": 0 },
+                "error": { "default": "", "type": "string", "maxLength": 1000 }
+              },
+              "required": [
+                "id",
+                "name",
+                "provider",
+                "url",
+                "timeZone",
+                "enabled",
+                "updatedAt",
+                "checkedAt",
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
           "repeatRules": {
             "default": [],
             "maxItems": 5000,
@@ -575,6 +1103,97 @@
               "properties": {
                 "prefix": { "type": "string", "minLength": 1, "maxLength": 100 },
                 "cron": { "type": "string", "minLength": 9, "maxLength": 120 },
+                "recurrence": {
+                  "type": "object",
+                  "properties": {
+                    "dtstart": { "type": "string", "maxLength": 30 },
+                    "rrule": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "rdate": {
+                      "default": [],
+                      "maxItems": 20000,
+                      "type": "array",
+                      "items": { "type": "string", "maxLength": 30 }
+                    },
+                    "exdate": {
+                      "default": [],
+                      "maxItems": 20000,
+                      "type": "array",
+                      "items": { "type": "string", "maxLength": 30 }
+                    },
+                    "timeZone": { "type": "string", "maxLength": 100 },
+                    "eventTemplate": {
+                      "type": "object",
+                      "properties": {
+                        "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                        "type": {
+                          "type": "string",
+                          "enum": ["course", "exam", "presentation", "meeting", "other"]
+                        },
+                        "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                        "location": { "default": "", "type": "string", "maxLength": 500 },
+                        "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                        "color": {
+                          "default": "#4264b2",
+                          "type": "string",
+                          "pattern": "^#[\\da-f]{6}$"
+                        },
+                        "allDay": { "type": "boolean" },
+                        "periods": {
+                          "maxItems": 30,
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                                { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                              ]
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          }
+                        },
+                        "precision": {
+                          "type": "object",
+                          "properties": {
+                            "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                            "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                          },
+                          "required": ["start", "end"],
+                          "additionalProperties": false
+                        },
+                        "durationDays": {
+                          "default": 1,
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 366
+                        },
+                        "timeZone": { "type": "string", "maxLength": 100 }
+                      },
+                      "required": [
+                        "title",
+                        "type",
+                        "notes",
+                        "location",
+                        "teacher",
+                        "color",
+                        "allDay",
+                        "periods",
+                        "durationDays",
+                        "timeZone"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["dtstart", "rrule", "rdate", "exdate", "timeZone"],
+                  "additionalProperties": false
+                },
+                "migrationWarning": { "type": "string", "maxLength": 500 },
                 "dateOffsets": {
                   "minItems": 1,
                   "maxItems": 366,
@@ -591,6 +1210,12 @@
                       "default": "easy",
                       "type": "string",
                       "enum": ["easy", "medium", "hard"]
+                    },
+                    "priority": {
+                      "deprecated": true,
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3
                     },
                     "listId": { "type": "string", "minLength": 1, "maxLength": 100 },
                     "tags": {
@@ -795,7 +1420,33 @@
               "dayStartsAt": { "type": "string", "pattern": "^0[0-6]:[0-5]\\d$" },
               "focusMinutes": { "type": "integer", "minimum": 1, "maximum": 180 },
               "breakMinutes": { "type": "integer", "minimum": 1, "maximum": 60 },
-              "showCompleted": { "type": "boolean" }
+              "showCompleted": { "type": "boolean" },
+              "calendarFeeds": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^[\\w-]{1,100}$" },
+                    "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                    "enabled": { "type": "boolean" },
+                    "token": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                    "types": {
+                      "default": [],
+                      "maxItems": 5,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": ["course", "exam", "presentation", "meeting", "other"]
+                      }
+                    },
+                    "content": { "type": "string", "enum": ["events", "reference", "combined"] },
+                    "baseUrl": { "type": "string", "maxLength": 8000, "format": "uri" }
+                  },
+                  "required": ["id", "name", "enabled", "token", "types"],
+                  "additionalProperties": false
+                }
+              }
             },
             "required": ["theme", "timeZone", "focusMinutes", "breakMinutes", "showCompleted"],
             "additionalProperties": false
@@ -808,6 +1459,9 @@
           "lists",
           "tagColors",
           "tasks",
+          "calendarEvents",
+          "recurrences",
+          "calendarSubscriptions",
           "repeatRules",
           "planGroups",
           "sessions",
@@ -821,7 +1475,126 @@
   "paths": {
     "/sync/status": {
       "get": {
-        "summary": "同步状态与已配对设备，不返回密钥",
+        "summary": "读取同步角色、连接和待处理状态",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
+    "/sync/invite": {
+      "post": {
+        "summary": "创建同步配对邀请",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/sync/hub": {
+      "post": {
+        "summary": "启用原同步中心",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/sync/now": {
+      "post": {
+        "summary": "立即执行原同步流程",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/timelog/scripts": {
+      "get": {
+        "summary": "读取脚本库",
         "responses": {
           "200": {
             "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
@@ -833,11 +1606,9 @@
           },
           "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
         }
-      }
-    },
-    "/sync/invite": {
+      },
       "post": {
-        "summary": "在已开启的中心生成单次五分钟配对邀请；邀请含密钥",
+        "summary": "新建或导入脚本，name/code 和可选 id/order",
         "responses": {
           "200": {
             "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
@@ -849,12 +1620,18 @@
           },
           "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
         },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "type": "object", "additionalProperties": true } }
+          }
+        },
         "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
       }
     },
-    "/sync/hub": {
-      "post": {
-        "summary": "开启本机局域网同步中心",
+    "/timelog/scripts/{id}": {
+      "get": {
+        "summary": "读取原脚本",
         "responses": {
           "200": {
             "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
@@ -866,12 +1643,12 @@
           },
           "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
         },
-        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
-      }
-    },
-    "/sync/now": {
-      "post": {
-        "summary": "立即同步本机修改",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }
+        ]
+      },
+      "patch": {
+        "summary": "修改脚本，expectedUpdatedAt 必填",
         "responses": {
           "200": {
             "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
@@ -883,7 +1660,141 @@
           },
           "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
         },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "type": "object", "additionalProperties": true } }
+          }
+        },
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ]
+      },
+      "delete": {
+        "summary": "删除未被目标引用的脚本，expectedUpdatedAt 必填",
+        "responses": {
+          "200": {
+            "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
+          },
+          "400": { "description": "输入无效" },
+          "404": { "description": "对象或关联任务不存在" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          },
+          "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "type": "object", "additionalProperties": true } }
+          }
+        },
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ]
+      }
+    },
+    "/timelog/scripts/inspect": {
+      "post": {
+        "summary": "用原 QuickJS 引擎检查代码和参数元数据",
+        "responses": {
+          "200": {
+            "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
+          },
+          "400": { "description": "输入无效" },
+          "404": { "description": "对象或关联任务不存在" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          },
+          "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["code"],
+                "properties": { "code": { "type": "string", "maxLength": 200000 } }
+              }
+            }
+          }
+        },
         "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/timelog/scripts/test": {
+      "post": {
+        "summary": "用原 QuickJS 引擎、当前业务数据和自动记录试运行，仅读取",
+        "responses": {
+          "200": {
+            "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
+          },
+          "400": { "description": "输入无效" },
+          "404": { "description": "对象或关联任务不存在" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          },
+          "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["code", "date"],
+                "properties": {
+                  "code": { "type": "string", "maxLength": 200000 },
+                  "date": { "type": "string", "format": "date" },
+                  "period": { "type": "string", "enum": ["day", "week"], "default": "day" },
+                  "params": { "type": "object", "additionalProperties": true }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/timelog/goals/{id}/count": {
+      "post": {
+        "summary": "行为触发/执行计数及撤销，复用客户端当天回顾动作",
+        "responses": {
+          "200": {
+            "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
+          },
+          "400": { "description": "输入无效" },
+          "404": { "description": "对象或关联任务不存在" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          },
+          "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["expectedUpdatedAt", "counter"],
+                "additionalProperties": false,
+                "properties": {
+                  "expectedUpdatedAt": { "type": ["number", "null"] },
+                  "counter": { "type": "string", "enum": ["trigger", "action"] },
+                  "step": { "type": "integer", "enum": [1, -1], "default": 1 }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "in": "query", "name": "date", "schema": { "type": "string", "format": "date" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ]
       }
     },
     "/time-records": {
@@ -1014,7 +1925,15 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "type": "object", "properties": { "activityId": { "type": "string" } } }
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "activityId": {
+                    "type": "string",
+                    "description": "当前活动 ID。没有清单绑定且有多个可用活动时必填。"
+                  }
+                }
+              }
             }
           }
         },
@@ -1301,7 +2220,7 @@
     },
     "/timelog/activities": {
       "get": {
-        "summary": "读取活动",
+        "summary": "读取当前可用活动",
         "responses": {
           "200": {
             "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
@@ -1923,7 +2842,7 @@
     },
     "/timelog/goals": {
       "get": {
-        "summary": "读取目标",
+        "summary": "读取目标；经验的 periodKey/progress/target/met 为 null，不参与判定",
         "responses": {
           "200": {
             "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
@@ -1934,10 +2853,22 @@
             "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
           },
           "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
-        }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "type": "string",
+              "enum": ["all", "active", "completed"],
+              "default": "all"
+            },
+            "description": "active 为进行，completed 为已归档；归档与当期达标独立"
+          }
+        ]
       },
       "post": {
-        "summary": "创建目标",
+        "summary": "创建目标；kind=experience 保存标题 name 和介绍 description，无周期及判定",
         "responses": {
           "200": {
             "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
@@ -1952,7 +2883,38 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": { "schema": { "type": "object", "additionalProperties": true } }
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "kind": {
+                    "type": "string",
+                    "enum": ["time", "tasks", "manual", "behaviorRule", "script", "experience"]
+                  },
+                  "group": { "type": "string", "nullable": true, "maxLength": 80 },
+                  "period": {
+                    "type": "string",
+                    "enum": ["day", "week"],
+                    "description": "经验没有周期，不填写此字段"
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 10000,
+                    "description": "所有目标的介绍/具体内容，与简短 name 标题分开；经验不参与判定"
+                  },
+                  "archived": {
+                    "type": "boolean",
+                    "description": "true 进入完成视图，false 恢复进行；省略保留现状"
+                  },
+                  "expectedUpdatedAt": {
+                    "type": "number",
+                    "description": "PATCH 必填，旧版本返回 409"
+                  }
+                }
+              }
+            }
           }
         },
         "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
@@ -1963,7 +2925,7 @@
         { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }
       ],
       "get": {
-        "summary": "读取目标",
+        "summary": "读取目标，行为规则按 date 返回 review 或 null",
         "responses": {
           "200": {
             "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
@@ -1977,7 +2939,7 @@
         }
       },
       "patch": {
-        "summary": "更新目标，需 expectedUpdatedAt",
+        "summary": "更新/归档/恢复目标，需 expectedUpdatedAt；archived 省略保留现状",
         "responses": {
           "200": {
             "description": "成功，返回 data 和 revision。时间为 UTC epoch 毫秒，课程墙上时间按课程时区。"
@@ -1992,7 +2954,38 @@
         "requestBody": {
           "required": true,
           "content": {
-            "application/json": { "schema": { "type": "object", "additionalProperties": true } }
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "kind": {
+                    "type": "string",
+                    "enum": ["time", "tasks", "manual", "behaviorRule", "script", "experience"]
+                  },
+                  "group": { "type": "string", "nullable": true, "maxLength": 80 },
+                  "period": {
+                    "type": "string",
+                    "enum": ["day", "week"],
+                    "description": "经验没有周期，不填写此字段"
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 10000,
+                    "description": "所有目标的介绍/具体内容，与简短 name 标题分开；经验不参与判定"
+                  },
+                  "archived": {
+                    "type": "boolean",
+                    "description": "true 进入完成视图，false 恢复进行；省略保留现状"
+                  },
+                  "expectedUpdatedAt": {
+                    "type": "number",
+                    "description": "PATCH 必填，旧版本返回 409"
+                  }
+                }
+              }
+            }
           }
         },
         "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
@@ -2033,6 +3026,752 @@
           },
           "428": { "description": "实体编辑缺少 expectedUpdatedAt" }
         }
+      }
+    },
+    "/sync/discover": {
+      "get": {
+        "summary": "发现局域网中心",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
+    "/sync/pair": {
+      "post": {
+        "summary": "通过原配对流程连接中心",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "invitation": { "type": "string", "minLength": 1 },
+                  "endpoint": { "type": "string" }
+                },
+                "required": ["invitation"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/sync/disconnect": {
+      "post": {
+        "summary": "通过原流程断开同步",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/sync/endpoint": {
+      "patch": {
+        "summary": "设置中心入口",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "endpoint": { "type": "string", "minLength": 1 } },
+                "required": ["endpoint"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/sync/ensure-tasks": {
+      "post": {
+        "summary": "请求中心扩展重复实例",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "through": {
+                    "type": "string",
+                    "format": "date",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                  }
+                },
+                "required": ["through"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/server/status": {
+      "get": {
+        "summary": "读取无头服务器进程、profile、同步与采集状态",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
+    "/server/storage": {
+      "get": {
+        "summary": "查询正式数据、同步历史、恢复备份、升级回滚和可回收空间",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      },
+      "post": {
+        "summary": "执行恢复备份或清理，必须显式指定 action=backup|cleanup 和 dryRun 布尔值",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/server/shutdown": {
+      "post": {
+        "summary": "停止无头服务器，响应发出后关闭原 Runtime",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/sync/peers/{id}": {
+      "delete": {
+        "summary": "撤销已配对设备",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ]
+      }
+    },
+    "/usage/status": {
+      "get": {
+        "summary": "读取自动记录设置、设备、采集与同步状态",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
+    "/usage/query": {
+      "post": {
+        "summary": "分页查询原始自动记录。inputState 缺省表示输入状态未知，foregroundOnly 表示仅前台观察。时间为 epoch 毫秒，next 作为后续 before",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "start": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  "end": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  "deviceId": { "type": "string", "maxLength": 200 },
+                  "search": { "type": "string", "maxLength": 512 },
+                  "before": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991
+                  },
+                  "limit": { "type": "integer", "minimum": 1, "maximum": 5000 }
+                },
+                "required": ["start", "end"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "events": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": { "type": "string", "minLength": 1, "maxLength": 600 },
+                              "deviceId": { "type": "string", "minLength": 1, "maxLength": 200 },
+                              "deviceName": { "type": "string", "minLength": 1, "maxLength": 200 },
+                              "platform": { "type": "string", "maxLength": 40 },
+                              "source": {
+                                "type": "string",
+                                "enum": ["activitywatch", "work-review", "dayweave"]
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": ["app", "web", "unlock", "media"]
+                              },
+                              "start": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 32503680000000
+                              },
+                              "end": { "type": "integer", "minimum": 0, "maximum": 32503680000000 },
+                              "app": { "type": "string", "maxLength": 512 },
+                              "title": { "default": "", "type": "string", "maxLength": 16384 },
+                              "url": { "default": "", "type": "string", "maxLength": 16384 },
+                              "category": { "default": "", "type": "string", "maxLength": 128 },
+                              "inputState": {
+                                "description": "最近 60 秒的输入状态；旧记录缺省表示未知",
+                                "type": "string",
+                                "enum": ["active", "idle", "unknown"]
+                              },
+                              "foregroundOnly": {
+                                "description": "仅前台观察，不计入常规使用时长",
+                                "type": "boolean",
+                                "enum": [true]
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "deleted": { "default": false, "type": "boolean" }
+                            },
+                            "required": [
+                              "id",
+                              "deviceId",
+                              "deviceName",
+                              "platform",
+                              "source",
+                              "kind",
+                              "start",
+                              "end",
+                              "app",
+                              "title",
+                              "url",
+                              "category",
+                              "revision",
+                              "deleted"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "complete": { "type": "boolean" }
+                      },
+                      "required": ["events", "complete"],
+                      "additionalProperties": false
+                    },
+                    "revision": { "type": "string" }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/usage/settings": {
+      "get": {
+        "summary": "读取自动记录设置",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      },
+      "patch": {
+        "summary": "增量修改自动记录设置",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": { "type": "boolean" },
+                  "sampleSeconds": { "type": "integer", "minimum": 2, "maximum": 300 },
+                  "idleMinutes": { "type": "integer", "minimum": 1, "maximum": 120 },
+                  "browser": { "type": "boolean" },
+                  "excludedApps": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+                  },
+                  "excludedDomains": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+                  },
+                  "excludedKeywords": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/usage/applications": {
+      "get": {
+        "summary": "读取已观察到的应用目录",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
+    "/usage/import": {
+      "post": {
+        "summary": "通过原自动记录存储导入记录",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "maxItems": 100000,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "minLength": 1, "maxLength": 600 },
+                    "deviceId": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "deviceName": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "platform": { "type": "string", "maxLength": 40 },
+                    "source": {
+                      "type": "string",
+                      "enum": ["activitywatch", "work-review", "dayweave"]
+                    },
+                    "kind": { "type": "string", "enum": ["app", "web", "unlock", "media"] },
+                    "start": { "type": "integer", "minimum": 0, "maximum": 32503680000000 },
+                    "end": { "type": "integer", "minimum": 0, "maximum": 32503680000000 },
+                    "app": { "type": "string", "maxLength": 512 },
+                    "title": { "default": "", "type": "string", "maxLength": 16384 },
+                    "url": { "default": "", "type": "string", "maxLength": 16384 },
+                    "category": { "default": "", "type": "string", "maxLength": 128 },
+                    "inputState": {
+                      "description": "最近 60 秒的输入状态；旧记录缺省表示未知",
+                      "type": "string",
+                      "enum": ["active", "idle", "unknown"]
+                    },
+                    "foregroundOnly": {
+                      "description": "仅前台观察，不计入常规使用时长",
+                      "type": "boolean",
+                      "enum": [true]
+                    },
+                    "revision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                    "deleted": { "default": false, "type": "boolean" }
+                  },
+                  "required": [
+                    "id",
+                    "deviceId",
+                    "deviceName",
+                    "platform",
+                    "source",
+                    "kind",
+                    "start",
+                    "end",
+                    "app",
+                    "title",
+                    "url",
+                    "category",
+                    "revision",
+                    "deleted"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/usage/sync": {
+      "post": {
+        "summary": "立即同步自动记录",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
       }
     },
     "/health": {
@@ -2095,7 +3834,7 @@
     },
     "/tasks": {
       "get": {
-        "summary": "列出任务",
+        "summary": "按手动顺序列出任务",
         "responses": {
           "200": {
             "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
@@ -2724,6 +4463,678 @@
         }
       }
     },
+    "/events": {
+      "get": {
+        "summary": "读取独立日程，支持 date 日期过滤",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      },
+      "post": {
+        "summary": "创建日程实例",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+                  "type": {
+                    "type": "string",
+                    "enum": ["course", "exam", "presentation", "meeting", "other"]
+                  },
+                  "notes": { "type": "string", "maxLength": 50000 },
+                  "location": { "type": "string", "maxLength": 500 },
+                  "teacher": { "type": "string", "maxLength": 300 },
+                  "color": { "type": "string", "pattern": "^#[\\da-f]{6}$" },
+                  "allDay": { "type": "boolean" },
+                  "periods": {
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                          { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                        ]
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "precision": {
+                    "type": "object",
+                    "properties": {
+                      "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                      "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                    },
+                    "required": ["start", "end"],
+                    "additionalProperties": false
+                  },
+                  "durationDays": { "type": "integer", "minimum": 1, "maximum": 366 },
+                  "timeZone": { "type": "string", "maxLength": 100 }
+                },
+                "required": ["title", "date"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        },
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
+      }
+    },
+    "/events/{id}": {
+      "get": {
+        "summary": "读取日程实例",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      },
+      "patch": {
+        "summary": "修改单次日程，scope=all&confirm=true 可显式批量修改系列属性",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+                  "type": {
+                    "type": "string",
+                    "enum": ["course", "exam", "presentation", "meeting", "other"]
+                  },
+                  "notes": { "type": "string", "maxLength": 50000 },
+                  "location": { "type": "string", "maxLength": 500 },
+                  "teacher": { "type": "string", "maxLength": 300 },
+                  "color": { "type": "string", "pattern": "^#[\\da-f]{6}$" },
+                  "allDay": { "type": "boolean" },
+                  "periods": {
+                    "maxItems": 30,
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                          { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                        ]
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "precision": {
+                    "type": "object",
+                    "properties": {
+                      "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                      "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                    },
+                    "required": ["start", "end"],
+                    "additionalProperties": false
+                  },
+                  "durationDays": { "type": "integer", "minimum": 1, "maximum": 366 },
+                  "timeZone": { "type": "string", "maxLength": 100 }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      },
+      "delete": {
+        "summary": "取消日程并保留原始发生标识与排除记录",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
+    "/events/{id}/recurrence": {
+      "put": {
+        "summary": "配置同系列 RRULE、RDATE、EXDATE，保留已生成实例",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "definitions": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "dtstart": { "type": "string", "maxLength": 30 },
+                        "rrule": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "rdate": {
+                          "default": [],
+                          "maxItems": 20000,
+                          "type": "array",
+                          "items": { "type": "string", "maxLength": 30 }
+                        },
+                        "exdate": {
+                          "default": [],
+                          "maxItems": 20000,
+                          "type": "array",
+                          "items": { "type": "string", "maxLength": 30 }
+                        },
+                        "timeZone": { "type": "string", "maxLength": 100 },
+                        "eventTemplate": {
+                          "type": "object",
+                          "properties": {
+                            "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                            "type": {
+                              "type": "string",
+                              "enum": ["course", "exam", "presentation", "meeting", "other"]
+                            },
+                            "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                            "location": { "default": "", "type": "string", "maxLength": 500 },
+                            "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                            "color": {
+                              "default": "#4264b2",
+                              "type": "string",
+                              "pattern": "^#[\\da-f]{6}$"
+                            },
+                            "allDay": { "type": "boolean" },
+                            "periods": {
+                              "maxItems": 30,
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                                    { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                                  ]
+                                },
+                                "minItems": 2,
+                                "maxItems": 2
+                              }
+                            },
+                            "precision": {
+                              "type": "object",
+                              "properties": {
+                                "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                                "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                              },
+                              "required": ["start", "end"],
+                              "additionalProperties": false
+                            },
+                            "durationDays": {
+                              "default": 1,
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 366
+                            },
+                            "timeZone": { "type": "string", "maxLength": 100 }
+                          },
+                          "required": [
+                            "title",
+                            "type",
+                            "notes",
+                            "location",
+                            "teacher",
+                            "color",
+                            "allDay",
+                            "periods",
+                            "durationDays",
+                            "timeZone"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["dtstart", "rrule", "rdate", "exdate", "timeZone"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "enabled": { "default": true, "type": "boolean" },
+                  "dateOffsets": {
+                    "default": [0],
+                    "minItems": 1,
+                    "maxItems": 366,
+                    "type": "array",
+                    "items": { "type": "integer", "minimum": 0, "maximum": 365 }
+                  }
+                },
+                "required": ["definitions", "enabled", "dateOffsets"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      },
+      "delete": {
+        "summary": "停止日程系列的后续生成",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
+    "/tasks/{id}/recurrence": {
+      "put": {
+        "summary": "配置待办 RRULE、RDATE、EXDATE，保留多日期偏移",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "definitions": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "dtstart": { "type": "string", "maxLength": 30 },
+                        "rrule": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "string",
+                          "maxLength": 2000
+                        },
+                        "rdate": {
+                          "default": [],
+                          "maxItems": 20000,
+                          "type": "array",
+                          "items": { "type": "string", "maxLength": 30 }
+                        },
+                        "exdate": {
+                          "default": [],
+                          "maxItems": 20000,
+                          "type": "array",
+                          "items": { "type": "string", "maxLength": 30 }
+                        },
+                        "timeZone": { "type": "string", "maxLength": 100 },
+                        "eventTemplate": {
+                          "type": "object",
+                          "properties": {
+                            "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                            "type": {
+                              "type": "string",
+                              "enum": ["course", "exam", "presentation", "meeting", "other"]
+                            },
+                            "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                            "location": { "default": "", "type": "string", "maxLength": 500 },
+                            "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                            "color": {
+                              "default": "#4264b2",
+                              "type": "string",
+                              "pattern": "^#[\\da-f]{6}$"
+                            },
+                            "allDay": { "type": "boolean" },
+                            "periods": {
+                              "maxItems": 30,
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                                    { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                                  ]
+                                },
+                                "minItems": 2,
+                                "maxItems": 2
+                              }
+                            },
+                            "precision": {
+                              "type": "object",
+                              "properties": {
+                                "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                                "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                              },
+                              "required": ["start", "end"],
+                              "additionalProperties": false
+                            },
+                            "durationDays": {
+                              "default": 1,
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 366
+                            },
+                            "timeZone": { "type": "string", "maxLength": 100 }
+                          },
+                          "required": [
+                            "title",
+                            "type",
+                            "notes",
+                            "location",
+                            "teacher",
+                            "color",
+                            "allDay",
+                            "periods",
+                            "durationDays",
+                            "timeZone"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["dtstart", "rrule", "rdate", "exdate", "timeZone"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "enabled": { "default": true, "type": "boolean" },
+                  "dateOffsets": {
+                    "default": [0],
+                    "minItems": 1,
+                    "maxItems": 366,
+                    "type": "array",
+                    "items": { "type": "integer", "minimum": 0, "maximum": 365 }
+                  }
+                },
+                "required": ["definitions", "enabled", "dateOffsets"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      },
+      "delete": {
+        "summary": "停止待办系列的后续生成",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/IfMatch" }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
+    "/recurrences": {
+      "get": {
+        "summary": "读取共用重复规则与稳定实例账本",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
+    "/arrangements/migration": {
+      "get": {
+        "summary": "读取课程迁移计数及无法确定语义的待核对任务",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
     "/repeat-rules/generate": {
       "post": {
         "summary": "请求中心扩展生成窗口",
@@ -3132,7 +5543,7 @@
         }
       },
       "patch": {
-        "summary": "更新外观与日程偏好",
+        "summary": "更新外观、日程偏好与 ICS 日历订阅（calendarFeeds 整体替换）",
         "requestBody": {
           "required": true,
           "content": {
@@ -3143,7 +5554,36 @@
                   "theme": { "type": "string", "enum": ["light", "dark", "system"] },
                   "timeZone": { "default": "Asia/Shanghai", "type": "string", "maxLength": 100 },
                   "dayStartsAt": { "type": "string", "pattern": "^0[0-6]:[0-5]\\d$" },
-                  "showCompleted": { "type": "boolean" }
+                  "showCompleted": { "type": "boolean" },
+                  "calendarFeeds": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string", "pattern": "^[\\w-]{1,100}$" },
+                        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                        "enabled": { "type": "boolean" },
+                        "token": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                        "types": {
+                          "default": [],
+                          "maxItems": 5,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": ["course", "exam", "presentation", "meeting", "other"]
+                          }
+                        },
+                        "content": {
+                          "type": "string",
+                          "enum": ["events", "reference", "combined"]
+                        },
+                        "baseUrl": { "type": "string", "maxLength": 8000, "format": "uri" }
+                      },
+                      "required": ["id", "name", "enabled", "token", "types"],
+                      "additionalProperties": false
+                    }
+                  }
                 },
                 "additionalProperties": false
               }
@@ -3249,7 +5689,7 @@
                   "timelog": {},
                   "schedule": {
                     "default": {
-                      "semesterStart": "2026-11-09",
+                      "semesterStart": "2026-11-30",
                       "totalWeeks": 20,
                       "timeZone": "Asia/Shanghai",
                       "displayDays": "auto",
@@ -3474,6 +5914,12 @@
                           "type": "string",
                           "enum": ["easy", "medium", "hard"]
                         },
+                        "priority": {
+                          "deprecated": true,
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 3
+                        },
                         "listId": { "type": "string", "minLength": 1, "maxLength": 100 },
                         "dates": {
                           "type": "object",
@@ -3607,6 +6053,478 @@
                       "additionalProperties": false
                     }
                   },
+                  "calendarEvents": {
+                    "default": [],
+                    "maxItems": 100000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                        "type": {
+                          "type": "string",
+                          "enum": ["course", "exam", "presentation", "meeting", "other"]
+                        },
+                        "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                        "location": { "default": "", "type": "string", "maxLength": 500 },
+                        "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                        "color": {
+                          "default": "#4264b2",
+                          "type": "string",
+                          "pattern": "^#[\\da-f]{6}$"
+                        },
+                        "allDay": { "type": "boolean" },
+                        "periods": {
+                          "maxItems": 30,
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "anyOf": [
+                                { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                                { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                              ]
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                          }
+                        },
+                        "precision": {
+                          "type": "object",
+                          "properties": {
+                            "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                            "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                          },
+                          "required": ["start", "end"],
+                          "additionalProperties": false
+                        },
+                        "durationDays": {
+                          "default": 1,
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 366
+                        },
+                        "timeZone": { "type": "string", "maxLength": 100 },
+                        "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+                        "recurrenceId": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "string",
+                          "maxLength": 150
+                        },
+                        "source": {
+                          "default": null,
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": ["legacy-course", "legacy-event", "calendar"]
+                            },
+                            "id": { "type": "string", "maxLength": 500 },
+                            "uid": { "type": "string", "maxLength": 2000 },
+                            "fingerprint": { "type": "string", "maxLength": 100000 },
+                            "revision": { "type": "string", "maxLength": 100000 },
+                            "cancelled": { "type": "boolean" }
+                          },
+                          "required": ["kind", "id", "uid", "fingerprint"],
+                          "additionalProperties": false
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "deletedAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "type",
+                        "notes",
+                        "location",
+                        "teacher",
+                        "color",
+                        "allDay",
+                        "periods",
+                        "durationDays",
+                        "timeZone",
+                        "id",
+                        "date",
+                        "recurrenceId",
+                        "source",
+                        "createdAt",
+                        "updatedAt",
+                        "deletedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "recurrences": {
+                    "default": [],
+                    "maxItems": 5000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "prefix": { "type": "string", "minLength": 1, "maxLength": 100 },
+                        "target": { "type": "string", "enum": ["task", "event"] },
+                        "definitions": {
+                          "minItems": 1,
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "dtstart": { "type": "string", "maxLength": 30 },
+                              "rrule": {
+                                "default": null,
+                                "nullable": true,
+                                "type": "string",
+                                "maxLength": 2000
+                              },
+                              "rdate": {
+                                "default": [],
+                                "maxItems": 20000,
+                                "type": "array",
+                                "items": { "type": "string", "maxLength": 30 }
+                              },
+                              "exdate": {
+                                "default": [],
+                                "maxItems": 20000,
+                                "type": "array",
+                                "items": { "type": "string", "maxLength": 30 }
+                              },
+                              "timeZone": { "type": "string", "maxLength": 100 },
+                              "eventTemplate": {
+                                "type": "object",
+                                "properties": {
+                                  "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                                  "type": {
+                                    "type": "string",
+                                    "enum": ["course", "exam", "presentation", "meeting", "other"]
+                                  },
+                                  "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                                  "location": { "default": "", "type": "string", "maxLength": 500 },
+                                  "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                                  "color": {
+                                    "default": "#4264b2",
+                                    "type": "string",
+                                    "pattern": "^#[\\da-f]{6}$"
+                                  },
+                                  "allDay": { "type": "boolean" },
+                                  "periods": {
+                                    "maxItems": 30,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "array",
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                                          }
+                                        ]
+                                      },
+                                      "minItems": 2,
+                                      "maxItems": 2
+                                    }
+                                  },
+                                  "precision": {
+                                    "type": "object",
+                                    "properties": {
+                                      "start": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 59999
+                                      },
+                                      "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                                    },
+                                    "required": ["start", "end"],
+                                    "additionalProperties": false
+                                  },
+                                  "durationDays": {
+                                    "default": 1,
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 366
+                                  },
+                                  "timeZone": { "type": "string", "maxLength": 100 }
+                                },
+                                "required": [
+                                  "title",
+                                  "type",
+                                  "notes",
+                                  "location",
+                                  "teacher",
+                                  "color",
+                                  "allDay",
+                                  "periods",
+                                  "durationDays",
+                                  "timeZone"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": ["dtstart", "rrule", "rdate", "exdate", "timeZone"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "taskTemplate": {
+                          "type": "object",
+                          "properties": {
+                            "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                            "notes": { "type": "string", "maxLength": 50000 },
+                            "estimatedMinutes": {
+                              "nullable": true,
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "difficulty": {
+                              "default": "easy",
+                              "type": "string",
+                              "enum": ["easy", "medium", "hard"]
+                            },
+                            "priority": {
+                              "deprecated": true,
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 3
+                            },
+                            "listId": { "type": "string", "minLength": 1, "maxLength": 100 },
+                            "tags": {
+                              "maxItems": 30,
+                              "type": "array",
+                              "items": { "type": "string", "minLength": 1, "maxLength": 40 }
+                            },
+                            "subtasks": {
+                              "maxItems": 200,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                                  "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                                  "done": { "type": "boolean" },
+                                  "completedAt": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "deletedAt": {
+                                    "default": null,
+                                    "nullable": true,
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                  },
+                                  "history": {
+                                    "default": [],
+                                    "maxItems": 100000,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "done": { "type": "boolean" }
+                                      },
+                                      "required": ["id", "at", "done"],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title",
+                                  "done",
+                                  "completedAt",
+                                  "deletedAt",
+                                  "history"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "pinned": { "type": "boolean" },
+                            "order": { "type": "number" }
+                          },
+                          "required": [
+                            "title",
+                            "notes",
+                            "difficulty",
+                            "listId",
+                            "tags",
+                            "subtasks",
+                            "pinned",
+                            "order"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "eventTemplate": {
+                          "type": "object",
+                          "properties": {
+                            "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                            "type": {
+                              "type": "string",
+                              "enum": ["course", "exam", "presentation", "meeting", "other"]
+                            },
+                            "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                            "location": { "default": "", "type": "string", "maxLength": 500 },
+                            "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                            "color": {
+                              "default": "#4264b2",
+                              "type": "string",
+                              "pattern": "^#[\\da-f]{6}$"
+                            },
+                            "allDay": { "type": "boolean" },
+                            "periods": {
+                              "maxItems": 30,
+                              "type": "array",
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                                    { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+                                  ]
+                                },
+                                "minItems": 2,
+                                "maxItems": 2
+                              }
+                            },
+                            "precision": {
+                              "type": "object",
+                              "properties": {
+                                "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                                "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                              },
+                              "required": ["start", "end"],
+                              "additionalProperties": false
+                            },
+                            "durationDays": {
+                              "default": 1,
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 366
+                            },
+                            "timeZone": { "type": "string", "maxLength": 100 }
+                          },
+                          "required": [
+                            "title",
+                            "type",
+                            "notes",
+                            "location",
+                            "teacher",
+                            "color",
+                            "allDay",
+                            "periods",
+                            "durationDays",
+                            "timeZone"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "dateOffsets": {
+                          "default": [0],
+                          "minItems": 1,
+                          "maxItems": 366,
+                          "type": "array",
+                          "items": { "type": "integer", "minimum": 0, "maximum": 365 }
+                        },
+                        "occurrences": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          }
+                        },
+                        "enabled": { "type": "boolean" },
+                        "createdAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        }
+                      },
+                      "required": [
+                        "prefix",
+                        "target",
+                        "definitions",
+                        "dateOffsets",
+                        "occurrences",
+                        "enabled",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "calendarSubscriptions": {
+                    "default": [],
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                        "provider": {
+                          "type": "string",
+                          "enum": ["google", "microsoft", "apple", "ics"]
+                        },
+                        "url": { "type": "string", "maxLength": 8000 },
+                        "timeZone": { "type": "string", "maxLength": 100 },
+                        "enabled": { "type": "boolean" },
+                        "updatedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "checkedAt": { "default": 0, "type": "number", "minimum": 0 },
+                        "error": { "default": "", "type": "string", "maxLength": 1000 }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "provider",
+                        "url",
+                        "timeZone",
+                        "enabled",
+                        "updatedAt",
+                        "checkedAt",
+                        "error"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "repeatRules": {
                     "default": [],
                     "maxItems": 5000,
@@ -3616,6 +6534,103 @@
                       "properties": {
                         "prefix": { "type": "string", "minLength": 1, "maxLength": 100 },
                         "cron": { "type": "string", "minLength": 9, "maxLength": 120 },
+                        "recurrence": {
+                          "type": "object",
+                          "properties": {
+                            "dtstart": { "type": "string", "maxLength": 30 },
+                            "rrule": {
+                              "default": null,
+                              "nullable": true,
+                              "type": "string",
+                              "maxLength": 2000
+                            },
+                            "rdate": {
+                              "default": [],
+                              "maxItems": 20000,
+                              "type": "array",
+                              "items": { "type": "string", "maxLength": 30 }
+                            },
+                            "exdate": {
+                              "default": [],
+                              "maxItems": 20000,
+                              "type": "array",
+                              "items": { "type": "string", "maxLength": 30 }
+                            },
+                            "timeZone": { "type": "string", "maxLength": 100 },
+                            "eventTemplate": {
+                              "type": "object",
+                              "properties": {
+                                "title": { "type": "string", "minLength": 1, "maxLength": 500 },
+                                "type": {
+                                  "type": "string",
+                                  "enum": ["course", "exam", "presentation", "meeting", "other"]
+                                },
+                                "notes": { "default": "", "type": "string", "maxLength": 50000 },
+                                "location": { "default": "", "type": "string", "maxLength": 500 },
+                                "teacher": { "default": "", "type": "string", "maxLength": 300 },
+                                "color": {
+                                  "default": "#4264b2",
+                                  "type": "string",
+                                  "pattern": "^#[\\da-f]{6}$"
+                                },
+                                "allDay": { "type": "boolean" },
+                                "periods": {
+                                  "maxItems": 30,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "array",
+                                    "items": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                                        }
+                                      ]
+                                    },
+                                    "minItems": 2,
+                                    "maxItems": 2
+                                  }
+                                },
+                                "precision": {
+                                  "type": "object",
+                                  "properties": {
+                                    "start": { "type": "integer", "minimum": 0, "maximum": 59999 },
+                                    "end": { "type": "integer", "minimum": 0, "maximum": 59999 }
+                                  },
+                                  "required": ["start", "end"],
+                                  "additionalProperties": false
+                                },
+                                "durationDays": {
+                                  "default": 1,
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 366
+                                },
+                                "timeZone": { "type": "string", "maxLength": 100 }
+                              },
+                              "required": [
+                                "title",
+                                "type",
+                                "notes",
+                                "location",
+                                "teacher",
+                                "color",
+                                "allDay",
+                                "periods",
+                                "durationDays",
+                                "timeZone"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": ["dtstart", "rrule", "rdate", "exdate", "timeZone"],
+                          "additionalProperties": false
+                        },
+                        "migrationWarning": { "type": "string", "maxLength": 500 },
                         "dateOffsets": {
                           "minItems": 1,
                           "maxItems": 366,
@@ -3636,6 +6651,12 @@
                               "default": "easy",
                               "type": "string",
                               "enum": ["easy", "medium", "hard"]
+                            },
+                            "priority": {
+                              "deprecated": true,
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 3
                             },
                             "listId": { "type": "string", "minLength": 1, "maxLength": 100 },
                             "tags": {
@@ -3874,7 +6895,36 @@
                       "dayStartsAt": { "type": "string", "pattern": "^0[0-6]:[0-5]\\d$" },
                       "focusMinutes": { "type": "integer", "minimum": 1, "maximum": 180 },
                       "breakMinutes": { "type": "integer", "minimum": 1, "maximum": 60 },
-                      "showCompleted": { "type": "boolean" }
+                      "showCompleted": { "type": "boolean" },
+                      "calendarFeeds": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": { "type": "string", "pattern": "^[\\w-]{1,100}$" },
+                            "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                            "enabled": { "type": "boolean" },
+                            "token": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+                            "types": {
+                              "default": [],
+                              "maxItems": 5,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": ["course", "exam", "presentation", "meeting", "other"]
+                              }
+                            },
+                            "content": {
+                              "type": "string",
+                              "enum": ["events", "reference", "combined"]
+                            },
+                            "baseUrl": { "type": "string", "maxLength": 8000, "format": "uri" }
+                          },
+                          "required": ["id", "name", "enabled", "token", "types"],
+                          "additionalProperties": false
+                        }
+                      }
                     },
                     "required": [
                       "theme",
@@ -3893,6 +6943,9 @@
                   "lists",
                   "tagColors",
                   "tasks",
+                  "calendarEvents",
+                  "recurrences",
+                  "calendarSubscriptions",
                   "repeatRules",
                   "planGroups",
                   "sessions",

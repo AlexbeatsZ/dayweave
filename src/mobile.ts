@@ -1,11 +1,11 @@
-import { Capacitor } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
 import { JsonRepository } from './persistence';
 import { stateSchema } from './model';
-import { SyncClient } from './sync/client';
+import { SyncClient, syncHttpError } from './sync/client';
 import { SyncScheduler } from './sync/scheduler';
 import { store } from './store';
 import { invitationText, pendingPairingKey } from './sync/invitation';
+import { watchView } from './watch/protocol';
 let syncClient: SyncClient | undefined;
 let appActive = true;
 const syncScheduler = new SyncScheduler(async () => {
@@ -14,7 +14,8 @@ const syncScheduler = new SyncScheduler(async () => {
     lastUsageSync = now;
     void nativeUsageSync().catch(() => {});
   }
-  await syncClient?.now();
+  const status = await syncClient?.now();
+  return !status?.error;
 });
 let lastUsageSync = 0;
 let usageSyncRunning: Promise<void> | undefined;
@@ -28,14 +29,26 @@ async function nativeUsageSync() {
 let syncStarted = false;
 
 import { nativeFiles as files } from './native-files';
-export const isMobileApp = Capacitor.isNativePlatform();
+import { isMobileApp } from './files';
 
 export async function initializeMobile() {
   if (!isMobileApp) return;
   document.documentElement.classList.add('native-mobile');
+  // The widget process reads its own projection; rebuild it only when its inputs change.
+  let widgetInputs: string | undefined;
   const repository = new JsonRepository({
     read: async (name) => (await files.read({ name })).content,
     write: (name, content) => files.write({ name, content }),
+    replace: async (content, state) => {
+      const inputs = JSON.stringify([state.schedule, state.calendarEvents]);
+      await files.saveState({
+        content,
+        widget: inputs !== widgetInputs,
+        // Offline answer for the watch quick app when the hub is unreachable (docs/design/watch.md).
+        watch: JSON.stringify(watchView(state, Date.now())),
+      });
+      widgetInputs = inputs;
+    },
   });
   window.clearlist = {
     usage: {
@@ -48,6 +61,10 @@ export async function initializeMobile() {
       applications: async () => (await files.usage({ action: 'applications' })).applications,
     },
     platform: 'android',
+    pickText: async () => (await files.pickBackup()).content,
+    exportText: async (name, content, mime) =>
+      (await files.exportBackup({ name, content, mime })).saved,
+    importFudan: async () => (await files.importFudan()).content,
     load: async () => ({ ...(await repository.load()), path: '此设备 · 应用私有存储' }),
     save: (state) => repository.save(state),
     exportData: async (state) =>
@@ -73,7 +90,6 @@ export async function initializeMobile() {
           theme === 'dark' ||
           (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches),
       }),
-    notify: async () => {},
     onBeforeClose: () => {},
     readyToClose: () => {},
   };
@@ -82,9 +98,8 @@ export async function initializeMobile() {
     {
       read: async () => (await files.read({ name: 'sync.json' })).content,
       write: (content) => files.write({ name: 'sync.json', content }),
-      preserve: async (content) => {
-        if ((await files.read({ name: 'sync.before-task-v2.json' })).content === null)
-          await files.write({ name: 'sync.before-task-v2.json', content });
+      preserve: async (content, name = 'sync.before-task-v2.json') => {
+        if ((await files.read({ name })).content === null) await files.write({ name, content });
       },
     },
     {
@@ -96,7 +111,14 @@ export async function initializeMobile() {
       },
       mutate: (transform, receivedTime) => store.transact(transform, receivedTime),
     },
-    async (endpoint, path, body) => (await files.postSync({ endpoint, path, body })).body,
+    async (endpoint, path, body) => {
+      try {
+        return (await files.postSync({ endpoint, path, body })).body;
+      } catch (error) {
+        const status = /^HTTP_(\d{3})$/.exec(String((error as { code?: unknown }).code ?? ''));
+        throw status ? new Error(syncHttpError(Number(status[1]))) : error;
+      }
+    },
     deviceName,
   );
   try {
@@ -123,7 +145,6 @@ export async function initializeMobile() {
         await client.setEndpoint(endpoint);
         return client.now();
       },
-      resolve: (index, keepLocal) => client.resolve(index, keepLocal),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -137,13 +158,11 @@ export async function initializeMobile() {
         name: '此设备',
         connected: false,
         error: message,
-        conflicts: [],
       }),
       discover: unavailable,
       pair: unavailable,
       now: unavailable,
       disconnect: unavailable,
-      resolve: unavailable,
     };
   }
   await NativeApp.addListener('appStateChange', ({ isActive }) => {

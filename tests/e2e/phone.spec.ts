@@ -1,5 +1,6 @@
+import { stateWithActivities } from '../fixtures/activities';
 import { test, expect, type Page } from '@playwright/test';
-import { emptyState, newTask } from '../../src/model';
+import { newTask } from '../../src/model';
 import { dayKey, dayStart, shiftDay } from '../../src/timelog/domain';
 import { setTimeZone } from '../../src/timezone';
 
@@ -14,7 +15,7 @@ async function seed(page: Page) {
   setTimeZone('Asia/Shanghai');
   const day = dayKey(Date.now()),
     start = dayStart(day),
-    state = emptyState();
+    state = stateWithActivities();
   state.settings.theme = 'dark';
   state.lists.push({ id: 'study-list', name: '学习', color: '#4264b2', order: 1 });
   state.tasks = [
@@ -84,7 +85,13 @@ test('compact shared tabs swipe both ways, goals group densely, and all add butt
   expect((await page.locator('.phone-header').boundingBox())!.height).toBeLessThanOrEqual(100);
   await expect(page.getByRole('button', { name: '搜索任务' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '切换深浅主题' })).toHaveCount(0);
-  await expect(page.locator('.phone-nav > button')).toHaveCount(4);
+  await expect(page.locator('.phone-nav > button small')).toHaveText([
+    '待办',
+    '记录',
+    '目标',
+    '安排',
+    '统计',
+  ]);
   await swipe(page, 'left');
   await expect(page.getByRole('tab', { name: /^总视图/ })).toHaveAttribute('aria-selected', 'true');
   await swipe(page, 'left');
@@ -107,6 +114,10 @@ test('compact shared tabs swipe both ways, goals group densely, and all add butt
     });
   const taskAdd = await appearance();
   await page.getByRole('button', { name: '手机记录', exact: true }).click();
+  await expect(page.getByRole('tablist', { name: '记录子页面' }).getByRole('tab')).toHaveText([
+    '时间线',
+    '计时',
+  ]);
   await expect(page.getByRole('tab', { name: '时间线', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
@@ -118,15 +129,25 @@ test('compact shared tabs swipe both ways, goals group densely, and all add butt
     'true',
   );
   await swipe(page, 'left');
-  await expect(page.getByRole('tab', { name: '目标', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: '计时', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   );
+  await page.getByRole('button', { name: '手机目标', exact: true }).click();
+  await expect(page.getByRole('button', { name: '手机目标', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(page.locator('.phone-header h1')).toHaveText('目标');
+  await expect(page.getByRole('tablist', { name: '目标子页面' }).getByRole('tab')).toHaveText([
+    '进行',
+    '完成',
+  ]);
   expect(await appearance()).toEqual(taskAdd);
   await page.evaluate(async () => {
     const path = '/src/store.ts';
     const { store } = await import(path);
-    await store.transact((state: ReturnType<typeof emptyState>) => ({
+    await store.transact((state: ReturnType<typeof stateWithActivities>) => ({
       ...state,
       timelog: {
         ...state.timelog,
@@ -172,11 +193,17 @@ test('compact shared tabs swipe both ways, goals group densely, and all add butt
   await expect(page.locator('.goal-card')).toHaveCount(4);
   await page.screenshot({ path: info.outputPath('phone-goals-grouped.png') });
   await swipe(page, 'down');
-  await expect(page.getByRole('tab', { name: '目标', exact: true })).toHaveAttribute(
+  await swipe(page, 'right');
+  await expect(page.getByRole('button', { name: '手机目标', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page.getByRole('button', { name: '手机记录', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '时间线', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   );
-  await swipe(page, 'right');
+  await swipe(page, 'left');
   await expect(page.getByRole('tab', { name: '计时', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
@@ -193,7 +220,7 @@ test('timeline auto-loads beyond seven days, visible-day points follow scrolling
     async ({ start }) => {
       const path = '/src/store.ts';
       const { store } = await import(path);
-      await store.transact((state: ReturnType<typeof emptyState>) => ({
+      await store.transact((state: ReturnType<typeof stateWithActivities>) => ({
         ...state,
         timelog: {
           ...state.timelog,
@@ -377,7 +404,7 @@ test('rejected operations allow subsequent saves and analytics retain historical
   await page.evaluate(async () => {
     const path = '/src/store.ts';
     const { store } = await import(path);
-    await store.transact((state: ReturnType<typeof emptyState>) => ({
+    await store.transact((state: ReturnType<typeof stateWithActivities>) => ({
       ...state,
       timelog: {
         ...state.timelog,
@@ -413,13 +440,20 @@ test('light, system theme, 360px goals and desktop breakpoint remain usable', as
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.screenshot({ path: info.outputPath('phone-tasks-light.png') });
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.getByRole('button', { name: '手机记录', exact: true }).tap();
-  await page.getByRole('tab', { name: '目标', exact: true }).tap();
+  await page.getByRole('button', { name: '手机目标', exact: true }).tap();
   await expect(page.locator('.goal-card')).toContainText('每天读一点');
   await page.screenshot({ path: info.outputPath('phone-goals.png') });
+  await page.setViewportSize({ width: 1100, height: 850 });
+  await expect(page.locator('[data-section="goals"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: '目标', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(page.locator('.goal-card')).toContainText('每天读一点');
+  await page.setViewportSize({ width: 360, height: 780 });
   await page.getByRole('button', { name: '手机安排', exact: true }).tap();
-  await page.getByRole('tab', { name: '课程表' }).tap();
-  await expect(page.getByRole('region', { name: '每周课程表' })).toBeVisible();
+  await page.getByRole('button', { name: '切换到日程', exact: true }).tap();
+  await expect(page.getByRole('region', { name: '日程安排' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: '打开导航' }).tap();
   await page.getByRole('button', { name: '设置与同步', exact: true }).tap();
@@ -431,9 +465,6 @@ test('light, system theme, 360px goals and desktop breakpoint remain usable', as
   await expect(page.locator('[data-layout="desktop"]')).toBeVisible();
   await expect(page.getByRole('navigation', { name: '主导航' })).toBeVisible();
   await expect(page.getByRole('button', { name: '打开导航', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: '课程表', exact: true })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  await expect(page.getByRole('region', { name: '每周课程表' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '切换到待办', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: '日程安排' })).toBeVisible();
 });

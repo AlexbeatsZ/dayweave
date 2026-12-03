@@ -1,6 +1,22 @@
 # 时织 / Dayweave Server
 
-独立版本 `0.2.3`，共享客户端 `0.5.5` 的业务、计时、同步及 SQLite 所有者。需要 **Node 24（24.14.1 或更高的 24.x）或 Node 26**，CI 在 Windows/Ubuntu 的 Node 24.14.1 与 26 上验证。包已含 JavaScript 依赖，不需要 npm install、编译、Electron、React、Rust 或本机采集程序。Node 运行时由运行机器提供。
+独立版本 `0.2.10`，共享客户端 `0.5.12` 的业务、计时、同步及 SQLite 所有者。需要 **Node 24（24.14.1 或更高的 24.x）或 Node 26**，CI 在 Windows/Ubuntu 的 Node 24.14.1 与 26 上验证。包已含 JavaScript 依赖，不需要 npm install、编译、Electron、React、Rust 或本机采集程序。Node 运行时由运行机器提供。
+
+0.2.17 同步冲突一律保留中心版本：合并不再生成冲突候选，回执不再带 `conflicts`，管理状态不再含冲突列表，OpenAPI 2.8.0 删除 `/sync/resolve`；配对邀请地址 Tailscale 优先。业务 JSON 版本 2、同步协议 3 不变，旧客户端照常同步。
+
+0.2.16 新增小米手表快应用的 `/watch` 加密交换(与 `/usage` 同一入口和配对密钥，命令台账存于 profile 的 `watch.json`)。须先于客户端 0.5.19(Android WatchBridge)升级；业务 JSON 版本 2、同步协议 3、OpenAPI 不变，旧客户端照常同步。
+
+0.2.10 移除日历账号连接（OAuth/CalDAV）与外部日历导入，`calendar-accounts.json` 不再读取（原文件保留在 profile）。ICS 改为 `settings.calendarFeeds` 多条订阅，按类型筛选，每条日程带开始前 30/15 分钟提醒；旧单条 `calendarFeed` 自动迁移并保留密钥。中心须先于客户端 0.5.12 升级，OpenAPI 2.5.0。业务 JSON 版本 2、同步协议 3 不变。
+
+0.2.9 增加本机认证自动记录 API，OpenAPI 2.4.0 提供 usage/query、status、settings、applications、import 和 sync，复用原 DesktopUsage 与 UsageStore。AI 可通过 HTTP/CLI 查询和管理自动记录。时间记录通过现有 timelog/records 原生接口写入，活动选择使用 timelog/activities 的当前可用目录，删除或归档的活动退出可选范围。
+
+0.2.8 增加 Google/Microsoft 系统浏览器授权、持续授权续期与 iCloud 私人日历连接，支持首次应用注册引导和账号日历选择。账号凭据单独保存在中心 profile 的 `calendar-accounts.json`，客户端通过原加密配对通道操作。使用新入口需配套客户端 0.5.11，并更新公网网关的精确 `/calendar-accounts` 与 `/calendar-oauth/callback` 路由。业务 JSON 版本保持 2，同步协议沿用 3。实际 OAuth 应用注册与真实账号授权待首次配置后验证。
+
+0.2.6 配套客户端 0.5.9，增加独立日程、统一重复规则、ICS 发布与导入，并升级业务同步协议为 3。
+
+0.2.5 移除旧活动预设并保留历史引用，客户端 0.5.8 与之配套。新建任务计时使用实际活动。
+
+0.2.4 支持行为规则目标和按业务日保存的行为回顾。启用前先升级中心，再升级全部配对客户端到 0.5.7。状态与同步协议仍为 2。
 
 0.2.3 将主动时间防重叠校验纳入同一个写入队列，覆盖 AI 整份导入与客户端同步。健康接口新增 `capabilities.timeOverlapProtection=true`；API 重叠返回 HTTP 409/`TIME_OVERLAP`，同步保留冲突候选。状态和协议 2 不变。
 
@@ -15,10 +31,10 @@
 解压后把 `Dayweave-Server` 中的程序放到稳定的专用目录，例如：
 
 ```text
-C:\Users\Meta\Project\Workspaces\dayweave-server\current\
+C:\Users\Meta\AppData\Local\Programs\DayweaveServer\
 ```
 
-在程序目录外创建私有配置 `C:\Users\Meta\Project\Workspaces\dayweave-server\server.json`，从 `server.example.json` 复制并核对：
+在程序目录外创建私有配置 `C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json`，从 `server.example.json` 复制并核对：
 
 ```json
 {
@@ -35,7 +51,7 @@ C:\Users\Meta\Project\Workspaces\dayweave-server\current\
 先正常退出原桌面程序，再在原 Meta 用户身份运行：
 
 ```powershell
-& 'C:\Users\Meta\scoop\apps\nodejs\current\node.exe' 'C:\Users\Meta\Project\Workspaces\dayweave-server\current\server.mjs' --config 'C:\Users\Meta\Project\Workspaces\dayweave-server\server.json'
+& 'C:\Users\Meta\scoop\apps\nodejs\current\node.exe' 'C:\Users\Meta\AppData\Local\Programs\DayweaveServer\server.mjs' --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json'
 ```
 
 使用机器上实际的 Node 绝对路径；该示例不安装或更改 Node。也可运行包内 `start.ps1 -Config <绝对配置路径> -Node <node.exe绝对路径>`。没有窗口、托盘或标准输入依赖。正常启动只输出不含令牌的 ready JSON；stderr 记录失败原因。API 固定 loopback，默认 49731；server 模式端口冲突直接失败。中心保留 49732、`/pair`、`/sync`、`/usage`，原公网 `/dayweave` 网关无需变动。
@@ -47,12 +63,12 @@ C:\Users\Meta\Project\Workspaces\dayweave-server\current\
 从任意工作目录执行，命令会动态读取原 profile/api.json，不在参数或输出中展示令牌：
 
 ```powershell
-node .\admin.mjs --config 'C:\Users\Meta\Project\Workspaces\dayweave-server\server.json' status
-node .\admin.mjs --config 'C:\Users\Meta\Project\Workspaces\dayweave-server\server.json' usage
-node .\admin.mjs --config 'C:\Users\Meta\Project\Workspaces\dayweave-server\server.json' invite
-node .\admin.mjs --config 'C:\Users\Meta\Project\Workspaces\dayweave-server\server.json' sync
-node .\admin.mjs --config 'C:\Users\Meta\Project\Workspaces\dayweave-server\server.json' revoke '<准确的设备ID>'
-node .\admin.mjs --config 'C:\Users\Meta\Project\Workspaces\dayweave-server\server.json' stop
+node .\admin.mjs --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json' status
+node .\admin.mjs --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json' usage
+node .\admin.mjs --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json' invite
+node .\admin.mjs --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json' sync
+node .\admin.mjs --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json' revoke '<准确的设备ID>'
+node .\admin.mjs --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json' stop
 ```
 
 邀请包含短期配对密钥，仅在明确调用 invite 时输出，应私下传给需配对的设备。revoke 删除该设备的认证授权，保留它已同步的历史数据和冲突。
@@ -104,15 +120,15 @@ S4U/Session0 并不自动表示这些资源优先级相同。部署时记录任�
 ```powershell
 node 'C:\staging\Dayweave-Server\stage-update.mjs' `
   --package 'C:\staging\Dayweave-Server' `
-  --current 'C:\Users\Meta\Project\Workspaces\dayweave-server\current' `
-  --config 'C:\Users\Meta\Project\Workspaces\dayweave-server\server.json' `
+  --current 'C:\Users\Meta\AppData\Local\Programs\DayweaveServer' `
+  --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json' `
   --recovery 'C:\Users\Meta\AppData\Local\Temp\.agents\dayweave-server-update-20261031-unique'
 ```
 
 恢复目录必须尚不存在，其父目录必须存在。各目标互相独立，配置保存在 current 外。脚本只准备程序并输出 `activated:false`，不启动新进程、恢复数据或管理任务。完整备份包含敏感数据和配对密钥，保留原用户访问权限。
 
 4. 沿用 Meta 用户、显式 profile，把原 DayweaveHub 任务动作改成 Node + server.mjs + `--config`。可使用“未登录也运行”的任务方式；需由运维在该真实身份下验证目录权限和网络可达性，不能改成 SYSTEM 并依赖其 APPDATA。工作目录无需参与路径解析。启用任务失败重试（例如一分钟、三次），不要反复并行创建 writer；开机/未登录的真实验收单独记录。
-5. 检查 `/health` 为 mode=server、版本0.2.3、appVersion0.5.5、capabilities.timeOverlapProtection=true，API 49731、中心49732，原身份/客户端授权/序号/冲突与旧记录还在；跨至少两个15秒导入周期串行采样health/export，再单次检查详细状态及真实同步、AI Decision。共享网关、订阅、Tailscale以及其他程序的任务不随本包改动。
+5. 检查 `/health` 为 mode=server、版本0.2.10、appVersion0.5.12、capabilities.timeOverlapProtection=true，API 49731、中心49732，原身份/客户端授权/序号/冲突与旧记录还在；跨至少两个15秒导入周期串行采样health/export，再单次检查详细状态及真实同步、AI Decision。共享网关、订阅、Tailscale以及其他程序的任务不随本包改动。
 6. 需要回退时先有序关闭新 writer，保留新数据，先恢复原程序/任务入口并使用当前兼容 profile。只有证据表明数据损坏且明确授权时才从本次完整 profile 恢复；不要单独覆盖 usage.db、丢弃 WAL 或用旧备份回滚已确认的新业务数据。
 
 `owner.lock` 与桌面共用，Windows 另用由规范化 profile 路径派生的内核命名管道串行化恢复，防止同时启动时竞争移除旧锁。崩溃退出后通过死亡 PID 恢复；无法确定锁所有者时失败并要求检查，不删除活动锁。SQLite 沿用 WAL 恢复，坏 data.json 只从通过校验的 data.backup.json 恢复并保留损坏原件，没有有效数据则拒绝启动。
@@ -131,6 +147,15 @@ node 'C:\staging\Dayweave-Server\stage-update.mjs' `
 
 ## 构建与发行
 
-仓库中 `npm run bundle:server` 只 bundle 服务端；Windows `npm run dist:server` 同时生成 `release/Dayweave-Server-0.2.3.zip`。包里只有运行文件、示例配置与许可，不含 Node 运行时、profile 或源码依赖目录。`npm run test:server` 在隔离临时 profile 中验证，包含约200MiB合成历史及跨导入周期采样，需先 bundle。
+仓库中 `npm run bundle:server` 只 bundle 服务端；Windows `npm run dist:server` 同时生成 `release/Dayweave-Server-0.2.8.zip`。包里只有运行文件、示例配置与许可，不含 Node 运行时、profile 或源码依赖目录。`npm run test:server` 在隔离临时 profile 中验证，包含约200MiB合成历史及跨导入周期采样，需先 bundle。
 
-独立 tag `server-v0.2.3`，Release 指定 `--latest=false`，兼容 schema 2 客户端；客户端需升级到 0.5.5 才能在离线编辑时立即提示重叠。服务端后续升级独立递增 server/package.json；纯服务器变更不重建 APK/EXE/DMG，领域结构变化则按兼容性要求同批升级客户端。历史生产接管证据见上；副本/生产性能、整机重启及资源收益按各自证据单独记录。
+独立 tag `server-v0.2.8`，Release 指定 `--latest=false`，使用 JSON 版本 2 与业务同步协议 3，日历账号入口配套客户端 0.5.11。服务端后续升级独立递增 server/package.json；纯服务器变更不重建 APK/EXE/DMG，领域结构变化则按兼容性要求同批升级客户端。历史生产接管证据见上；副本/生产性能、整机重启及资源收益按各自证据单独记录。
+
+
+## Storage lifecycle (Server 0.2.18)
+
+`node admin.mjs --config CONFIG storage` reports formal, history, recovery and upgrade bytes/health. `backup` and `cleanup` default to dry-run; append `--apply` to execute. `backup-list` lists snapshots; `restore ID --destination NEW_DIR` verifies and restores only to a new directory. HTTP: GET `/api/v1/server/storage`; POST same path with `{action:"backup"|"cleanup",dryRun:true|false}` behind existing loopback/auth guards. Existing API token, identity, paired keys and formal data are preserved.
+
+Top-level backup/history/garbageCollection use the common policy in docs/design/server-data-lifecycle.md. Dayweave has no revision manifest archive to GC. Recovery captures data/sync together in their original queues and usage.db via SQLite Online Backup API, including committed WAL, then verifies independent compressed objects. Never include the old backup repository inside a snapshot.
+
+`stage-update.mjs --package PACKAGE --current PROGRAM --config CONFIG` defaults to program/config-only recovery under `<profile>-upgrades/upgrade-*`. `--migration schema|format|full` explicitly enables stopped-profile data copying and excludes nested backups/cache/logs. Explicit `--recovery` remains an operator-selected manual location; use the default managed directory for automatic expiry. After startup, data and API checks run `admin.mjs --config CONFIG upgrade-verified DIRECTORY`; `upgrade-prune [--apply]` previews/applies 1 copy/7 days. Ordinary code rollback restores old program/config and keeps subsequent data writes.

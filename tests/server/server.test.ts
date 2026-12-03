@@ -8,6 +8,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { emptyState, newTask, type AppState } from '../../src/model.js';
+import { stateWithActivities } from '../fixtures/activities';
 import { SyncClient, fetchEnvelope } from '../../src/sync/client.js';
 import { randomKey } from '../../src/sync/crypto.js';
 import { UsageStore } from '../../electron/usage-store.js';
@@ -35,7 +36,11 @@ async function fixture(run: (root: string, pkg: string) => Promise<void>) {
   const root = await mkdtemp(path.join(base, 'dayweave-server-'));
   const pkg = path.join(root, 'relocated-package');
   try {
-    await cp(path.resolve('release/Dayweave-Server'), pkg, { recursive: true });
+    await cp(
+      process.env.DAYWEAVE_TEST_SERVER_PACKAGE ?? path.resolve('release/Dayweave-Server'),
+      pkg,
+      { recursive: true },
+    );
     await run(root, pkg);
   } finally {
     assert.ok(root.startsWith(base + path.sep));
@@ -89,7 +94,7 @@ async function launch(pkg: string, config: string, profile: string) {
   await exited;
   throw new Error('Server startup timeout: ' + output);
 }
-async function request(info: any, method: string, route: string, body?: unknown) {
+async function request(info: any, method: string, route: string, body?: unknown, status = 200) {
   const response = await fetch(info.url + route, {
     method,
     headers: {
@@ -99,7 +104,7 @@ async function request(info: any, method: string, route: string, body?: unknown)
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const result = await response.json();
-  assert.equal(response.status, 200, JSON.stringify(result));
+  assert.equal(response.status, status, JSON.stringify(result));
   return result.data;
 }
 async function admin(pkg: string, config: string, ...args: string[]) {
@@ -147,7 +152,7 @@ test(
     await fixture(async (root, pkg) => {
       const profile = path.join(root, 'original-profile');
       await mkdir(profile);
-      const state = emptyState();
+      const state = stateWithActivities();
       state.tasks.push(newTask('Legacy task'));
       await writeFile(path.join(profile, 'data.json'), '{broken');
       await writeFile(path.join(profile, 'data.backup.json'), JSON.stringify(state));
@@ -218,7 +223,7 @@ test(
           true,
         );
         assert.equal(status.sync.hubId, 'original-hub');
-        assert.deepEqual(status.sync.conflicts, [conflict]);
+        assert.equal('conflicts' in status.sync, false);
         assert.equal(status.recovered, true);
         assert.equal(status.usage.localCapture, false);
         assert.equal(status.usage.settings.enabled, true);
@@ -310,7 +315,7 @@ test(
         assert.equal(restarted.records, 1);
         assert.equal(restarted.sync.hubId, 'original-hub');
         assert.equal(running.info.token, token);
-        assert.deepEqual(restarted.sync.conflicts, [conflict]);
+        assert.equal('conflicts' in restarted.sync, false);
         assert.equal(
           (await readJson(path.join(profile, 'sync.json'))).hub.clients[b.client.config.deviceId]
             .key,
@@ -344,6 +349,7 @@ test(
       const config = await configFile(root, profile);
       let running = await launch(pkg, config, profile);
       try {
+        await request(running.info, 'POST', '/timelog/activities', { name: '截止计时' }, 201);
         const endAt = Date.now() + 600;
         const timer = await request(running.info, 'POST', '/time-records', {
           startAt: Date.now() - 60000,
@@ -604,7 +610,7 @@ test(
 );
 
 test(
-  'offline update backs up the complete stopped profile and prepares one current program without activation',
+  'ordinary update saves program/config only and prepares one current program without activation',
   { timeout: 15000 },
   async () => {
     await fixture(async (root, pkg) => {
@@ -649,7 +655,9 @@ test(
         recovery,
       ]);
       assert.equal(JSON.parse(result.stdout).activated, false);
-      assert.equal(await readFile(path.join(recovery, 'profile', 'sync.json'), 'utf8'), data);
+      assert.equal(await exists(path.join(recovery, 'profile')), false);
+      assert.equal((await readJson(path.join(recovery, 'upgrade.json'))).migration, 'code');
+      assert.equal((await readJson(path.join(recovery, 'server.json'))).profile, profile);
       assert.equal(await readFile(path.join(profile, 'sync.json'), 'utf8'), data);
       assert.equal(
         await readFile(path.join(recovery, 'program', 'old.txt'), 'utf8'),

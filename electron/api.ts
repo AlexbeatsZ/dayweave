@@ -1,7 +1,8 @@
 import { handleExtendedRoute } from './extended-api.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
-import { readFile, open, rename, chmod } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
+import { writeAtomic } from './files.js';
 import path from 'node:path';
 import { z } from 'zod';
 import {
@@ -35,28 +36,33 @@ import {
   planGroupPatchSchema,
   settingsPatchSchema,
   openapi,
+  fail,
 } from '../src/api-contract.js';
 import { configureRepeat } from '../src/task-repeat.js';
 import { StateConflict } from '../src/state-delta.js';
+import { activeActivity } from '../src/timelog/domain.js';
 import { TimeOverlap } from '../src/timelog/occupancy.js';
 import { StateService, type StateSnapshot } from './state-service.js';
 import type { SyncBridge } from '../src/sync/types.js';
 import type { DesktopUsage } from './usage.js';
+import { usageEventSchema, usageQuerySchema, usageSettingsSchema } from '../src/usage/domain.js';
 import { appVersion } from './version.js';
 
 type ApiInfo = { enabled: boolean; url: string; token: string };
 export type ApiOptions = {
   health?: Record<string, unknown>;
   strictPort?: boolean;
+  usage?: DesktopUsage;
   management?: {
     usage: DesktopUsage;
+    lifecycle?: {
+      status(): Promise<unknown>;
+      run(action: string, dryRun: boolean): Promise<unknown>;
+    };
     closing(): boolean;
     shutdown(): void;
   };
 };
-function fail(status: number, message: string): never {
-  throw Object.assign(new Error(message), { status });
-}
 /** A task may name only a live section of its own day. */
 function planGroupFits(state: AppState, task: Task) {
   for (const [date, id] of Object.entries(task.dates)) {
@@ -99,6 +105,8 @@ export async function startApi(
   getSync?: () => SyncBridge | undefined,
   options: ApiOptions = {},
 ) {
+  if (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65535)
+    throw new Error('Invalid API port');
   await service.snapshot();
   const credentialFile = path.join(service.storage.directory, 'api.json');
   let token: string;
@@ -153,9 +161,32 @@ export async function startApi(
         version: appVersion(),
         storage: 'ready',
         ...options.health,
-        capabilities: { taskRecordLinks: true, timeOverlapProtection: true },
+        capabilities: {
+          taskRecordLinks: true,
+          timeOverlapProtection: true,
+          calendarEvents: true,
+          rrule: true,
+          eventCalendarFeed: true,
+          calendarFeeds: true,
+          usageApi: Boolean(options.usage ?? options.management?.usage),
+          syncProtocol: 3,
+        },
       };
       if (options.management) {
+        if (route === '/server/storage' && options.management.lifecycle) {
+          if (method === 'GET')
+            return send(await options.management.lifecycle.run('status', true), snapshot);
+          if (method === 'POST') {
+            const input = z
+              .object({ action: z.enum(['backup', 'cleanup']), dryRun: z.boolean() })
+              .strict()
+              .parse(await body(request));
+            return send(
+              await options.management.lifecycle.run(input.action, input.dryRun),
+              snapshot,
+            );
+          }
+        }
         if (route === '/server/status' && method === 'GET')
           return send(
             {
@@ -171,11 +202,39 @@ export async function startApi(
             },
             snapshot,
           );
-        if (route === '/usage/status' && method === 'GET')
-          return send(await options.management.usage.health(), snapshot);
         if (route === '/server/shutdown' && method === 'POST') {
           response.once('finish', () => setImmediate(() => options.management!.shutdown()));
           return send({ accepted: true }, snapshot);
+        }
+      }
+      if (route.startsWith('/usage/')) {
+        const usage = options.usage ?? options.management?.usage;
+        if (!usage) fail(503, 'Automatic records are unavailable');
+        if (route === '/usage/status' && method === 'GET')
+          return send(await usage.health(), snapshot);
+        if (route === '/usage/query' && method === 'POST')
+          return send(await usage.query(usageQuerySchema.parse(await body(request))), snapshot);
+        if (route === '/usage/settings' && method === 'GET')
+          return send(usage.store.settings(), snapshot);
+        if (route === '/usage/settings' && method === 'PATCH') {
+          const patch = usageSettingsSchema
+            .partial()
+            .strict()
+            .parse(await body(request));
+          return send(await usage.configure({ ...usage.store.settings(), ...patch }), snapshot);
+        }
+        if (route === '/usage/applications' && method === 'GET')
+          return send(await usage.applications(), snapshot);
+        if (route === '/usage/import' && method === 'POST') {
+          const events = usageEventSchema
+            .array()
+            .max(100000)
+            .parse(await body(request, 50 * 1024 * 1024));
+          return send({ imported: await usage.import(events) }, snapshot);
+        }
+        if (route === '/usage/sync' && method === 'POST') {
+          await usage.sync();
+          return send({ synced: true }, snapshot);
         }
       }
       if (route.startsWith('/sync/')) {
@@ -183,6 +242,31 @@ export async function startApi(
         if (!sync) fail(503, 'Sync unavailable');
         if (route === '/sync/status' && method === 'GET')
           return send(await sync!.status(), snapshot);
+        if (route === '/sync/discover' && method === 'GET')
+          return send(await sync!.discover(), snapshot);
+        if (route === '/sync/pair' && method === 'POST') {
+          const input = z
+            .object({ invitation: z.string().min(1), endpoint: z.string().optional() })
+            .strict()
+            .parse(await body(request));
+          return send(await sync!.pair(input.invitation, input.endpoint), await service.snapshot());
+        }
+        if (route === '/sync/disconnect' && method === 'POST')
+          return send(await sync!.disconnect(), snapshot);
+        if (route === '/sync/endpoint' && method === 'PATCH' && sync!.setEndpoint) {
+          const input = z
+            .object({ endpoint: z.string().min(1) })
+            .strict()
+            .parse(await body(request));
+          return send(await sync!.setEndpoint(input.endpoint), await service.snapshot());
+        }
+        if (route === '/sync/ensure-tasks' && method === 'POST' && sync!.ensureTasks) {
+          const input = z
+            .object({ through: dateSchema })
+            .strict()
+            .parse(await body(request));
+          return send(await sync!.ensureTasks(input.through), await service.snapshot());
+        }
         if (route === '/sync/invite' && method === 'POST' && sync!.invite)
           return send({ invitation: await sync!.invite() }, snapshot);
         if (route === '/sync/hub' && method === 'POST' && sync!.enableHub)
@@ -207,6 +291,7 @@ export async function startApi(
           mutate,
           send,
           readBody: body,
+          usage: options.usage ?? options.management?.usage,
         })
       )
         return;
@@ -218,7 +303,7 @@ export async function startApi(
       if (route === '/export' && method === 'GET') return send(snapshot.state, snapshot);
       if (route === '/import' && method === 'POST') {
         const incoming = await body(request, 50 * 1024 * 1024);
-        snapshot = await mutate((s) => mergeImport(s, incoming));
+        snapshot = await mutate((s) => mergeImport(s, incoming, { preserveBehaviorReviews: true }));
         return send(
           { tasks: snapshot.state.tasks.length, lists: snapshot.state.lists.length },
           snapshot,
@@ -246,7 +331,6 @@ export async function startApi(
           snapshot.state,
           view as View,
           url.searchParams.get('q') ?? '',
-          'date',
           ['today', 'upcoming'].includes(view)
             ? dateSchema.parse(url.searchParams.get('date') ?? dateKey())
             : dateKey(),
@@ -260,7 +344,10 @@ export async function startApi(
         const input = taskInputSchema.parse(await body(request));
         let id = '';
         snapshot = await mutate((s) => {
-          if (input.id !== undefined && s.tasks.some((task) => task.id === input.id))
+          if (
+            input.id !== undefined &&
+            [...s.tasks, ...s.calendarEvents].some((task) => task.id === input.id)
+          )
             fail(409, 'Task ID already exists; read the existing task before deciding');
           const task = newTask(input.title, input);
           planGroupFits(s, task);
@@ -426,7 +513,14 @@ export async function startApi(
       if (route === '/lists' && method === 'POST') {
         const input = listInputSchema.parse(await body(request));
         const list = { id: uid(), color: '#326559', order: Date.now(), ...input };
-        snapshot = await mutate((s) => ({ ...s, lists: [...s.lists, list] }));
+        snapshot = await mutate((s) => {
+          if (
+            list.activityId &&
+            !s.timelog.activities.some((row) => row.id === list.activityId && activeActivity(row))
+          )
+            fail(400, 'Choose an available activity');
+          return { ...s, lists: [...s.lists, list] };
+        });
         return send(list, snapshot);
       }
       const listMatch = route.match(/^\/lists\/([^/]+)$/);
@@ -436,8 +530,16 @@ export async function startApi(
           method === 'PATCH' ? listInputSchema.partial().parse(await body(request)) : null;
         snapshot = await mutate((s) => {
           if (!s.lists.some((l) => l.id === id)) fail(404, 'List not found');
-          if (method === 'PATCH')
+          if (method === 'PATCH') {
+            if (
+              input?.activityId &&
+              !s.timelog.activities.some(
+                (row) => row.id === input.activityId && activeActivity(row),
+              )
+            )
+              fail(400, 'Choose an available activity');
             return { ...s, lists: s.lists.map((l) => (l.id === id ? { ...l, ...input } : l)) };
+          }
           if (id === 'inbox') fail(409, 'The default list cannot be deleted');
           return {
             ...s,
@@ -517,7 +619,7 @@ export async function startApi(
   } catch (error) {
     if (
       options.strictPort ||
-      (error as NodeJS.ErrnoException).code !== 'EADDRINUSE' ||
+      !['EADDRINUSE', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '') ||
       requestedPort === 0
     )
       throw error;
@@ -526,16 +628,7 @@ export async function startApi(
   const port = (server.address() as { port: number }).port;
   const info: ApiInfo = { enabled: true, url: `http://127.0.0.1:${port}/api/v1`, token };
   try {
-    const temporary = credentialFile + '.tmp';
-    const handle = await open(temporary, 'w', 0o600);
-    try {
-      await handle.writeFile(JSON.stringify({ ...info, pid: process.pid }, null, 2));
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-    await chmod(temporary, 0o600);
-    await rename(temporary, credentialFile);
+    await writeAtomic(credentialFile, JSON.stringify({ ...info, pid: process.pid }, null, 2));
   } catch (error) {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     throw error;

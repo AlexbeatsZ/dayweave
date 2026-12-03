@@ -1,12 +1,15 @@
 import { dateTimeInput, parseDateTimeInput } from '../../timezone';
 import { useState, type FormEvent } from 'react';
 import {
+  activeActivity,
   colors,
   duration,
   formatDuration,
   emptyRule,
   type RecordRule,
   goalTargetText,
+  MAX_BEHAVIOR_TEXT,
+  MAX_GOAL_DESCRIPTION,
   newId,
   parseGoalTarget,
   timestamp,
@@ -49,18 +52,20 @@ export function Editor({
   const phone = usePhone();
   const { data } = useStore();
   const tagColors = data.tagColors.records;
-  const [goalKind, setGoalKind] = useState<'time' | 'tasks' | 'manual' | 'script'>(
+  const [goalKind, setGoalKind] = useState<NonNullable<Goal['kind']> | 'time'>(
     target.kind === 'goal' ? (target.goal?.kind ?? 'time') : 'time',
   );
   const editedScriptGoal =
     target.kind === 'goal' && target.goal?.kind === 'script' ? target.goal : undefined;
+  const editedBehavior =
+    target.kind === 'goal' && target.goal?.kind === 'behaviorRule' ? target.goal : undefined;
   const [scriptId, setScriptId] = useState(
     editedScriptGoal?.scriptId ?? state.scripts?.[0]?.id ?? '',
   );
   const [scriptParams, setScriptParams] = useState<Record<string, ScriptParam>>(
     editedScriptGoal?.params ?? {},
   );
-  const [goalPeriod, setGoalPeriod] = useState<Goal['period']>(
+  const [goalPeriod, setGoalPeriod] = useState<NonNullable<Goal['period']>>(
     target.kind === 'goal' ? (target.goal?.period ?? 'day') : 'day',
   );
   const goalGroups = [...new Set(state.goals.flatMap((goal) => (goal.group ? [goal.group] : [])))];
@@ -79,23 +84,14 @@ export function Editor({
   const [activityId, setActivityId] = useState(
     record?.activityId ||
       (target.kind === 'record' ? target.activityId : undefined) ||
-      state.activities.find((row) => !row.archived && !row.deletedAt)?.id ||
+      state.activities.find(activeActivity)?.id ||
       '',
   );
   const [tags, setTags] = useState(record?.tags || []);
-  // A new time goal starts from the first active activity, the most common case.
   const [rules, setRules] = useState<RecordRule[]>(() =>
     target.kind === 'goal' && target.goal?.kind === undefined && target.goal
       ? target.goal.rules
-      : [
-          {
-            ...emptyRule(),
-            activities: state.activities
-              .filter((row) => !row.archived && !row.deletedAt)
-              .slice(0, 1)
-              .map((row) => row.id),
-          },
-        ],
+      : [emptyRule()],
   );
   const tagOptions = [
     ...new Set([...Object.keys(tagColors), ...state.records.flatMap((row) => row.tags)]),
@@ -133,7 +129,8 @@ export function Editor({
           throw new Error('请检查起止时间：结束需晚于开始，且不能晚于现在。');
         const saved = await commit((current) => {
           const activity = current.activities.find((row) => row.id === text('activityId'));
-          if (!activity) throw new Error('请选择活动。');
+          if (!activity || (!activeActivity(activity) && record?.activityId !== activity.id))
+            throw new Error('请选择可用的活动。');
           const previous = record && current.records.find((row) => row.id === record.id);
           if (record && previous?.updatedAt !== record.updatedAt)
             throw new Error('记录已在其他窗口更新，请重新编辑。');
@@ -190,7 +187,6 @@ export function Editor({
         if (saved) close();
       } else {
         const previous = target.goal;
-        const goalTarget = goalKind === 'time' ? parseGoalTarget(text('target')) : null;
         const saved = await commit((current) => {
           const existing = previous && current.goals.find((row) => row.id === previous.id);
           if (previous && existing?.updatedAt !== previous.updatedAt)
@@ -200,36 +196,46 @@ export function Editor({
             id: previous?.id || newId(),
             name: text('name'),
             ...(group ? { group } : {}),
-            period: text('period') as Goal['period'],
-            archived: false,
+            description: text('description'),
+            ...(existing?.taskId ? { taskId: existing.taskId } : {}),
+            archived: existing?.archived ?? false,
             ...(existing?.order === undefined ? {} : { order: existing.order }),
             updatedAt: timestamp(existing?.updatedAt),
           };
-          const next: Goal =
-            goalKind === 'script'
-              ? {
-                  ...base,
-                  kind: 'script',
-                  scriptId: current.scripts?.some((row) => row.id === scriptId)
-                    ? scriptId
-                    : (() => {
-                        throw new Error('请选择或新建一个脚本。');
-                      })(),
-                  params: scriptParams,
-                }
-              : goalKind === 'tasks'
-                ? { ...base, kind: 'tasks', taskTag: text('taskTag').replace(/^#+/, '') }
-                : goalKind === 'manual'
-                  ? {
-                      ...base,
-                      kind: 'manual',
-                      checks: existing?.kind === 'manual' ? existing.checks : {},
-                    }
-                  : {
-                      ...base,
-                      rules,
-                      ...goalTarget!,
-                    };
+          const periodic = { ...base, period: goalPeriod };
+          let next: Goal;
+          switch (goalKind) {
+            case 'experience':
+              next = { ...base, kind: goalKind };
+              break;
+            case 'behaviorRule':
+              next = {
+                ...periodic,
+                kind: goalKind,
+                period: 'day',
+                trigger: text('trigger'),
+                action: text('action'),
+              };
+              break;
+            case 'script':
+              if (!current.scripts?.some((row) => row.id === scriptId))
+                throw new Error('请选择或新建一个脚本。');
+              next = { ...periodic, kind: goalKind, scriptId, params: scriptParams };
+              break;
+            case 'tasks':
+              next = { ...periodic, kind: goalKind, taskTag: text('taskTag').replace(/^#+/, '') };
+              break;
+            case 'manual':
+              next = {
+                ...periodic,
+                kind: goalKind,
+                checks: existing?.kind === 'manual' ? existing.checks : {},
+              };
+              break;
+            case 'time':
+              next = { ...periodic, rules, ...parseGoalTarget(text('target')) };
+              break;
+          }
           return {
             ...current,
             goals: previous
@@ -245,14 +251,9 @@ export function Editor({
       setSaving(false);
     }
   }
-  const activityOptions = (selected?: string) =>
-    state.activities
-      .filter((row) => (!row.archived && !row.deletedAt) || row.id === selected)
-      .map((row) => (
-        <option key={row.id} value={row.id}>
-          {row.name}
-        </option>
-      ));
+  const recordActivities = state.activities.filter(
+    (row) => activeActivity(row) || row.id === record?.activityId,
+  );
   return (
     <Dialog title={title} close={close}>
       <form className={`editor ${target.kind === 'record' ? 'record-editor' : ''}`} onSubmit={save}>
@@ -272,26 +273,31 @@ export function Editor({
                 onChange={(event) => setActivityId(event.target.value)}
                 required
               >
-                {activityOptions(record?.activityId)}
+                {!recordActivities.some((row) => row.id === activityId) && (
+                  <option value="" disabled>
+                    请选择活动
+                  </option>
+                )}
+                {recordActivities.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name}
+                  </option>
+                ))}
               </select>
             </label>
             {phone && (
               <div className="phone-activity-chips" aria-label="选择记录活动">
-                {state.activities
-                  .filter(
-                    (row) => (!row.archived && !row.deletedAt) || row.id === record?.activityId,
-                  )
-                  .map((activity) => (
-                    <button
-                      type="button"
-                      key={activity.id}
-                      aria-pressed={activityId === activity.id}
-                      onClick={() => setActivityId(activity.id)}
-                    >
-                      <i style={{ background: activity.color }} />
-                      {activity.name}
-                    </button>
-                  ))}
+                {recordActivities.map((activity) => (
+                  <button
+                    type="button"
+                    key={activity.id}
+                    aria-pressed={activityId === activity.id}
+                    onClick={() => setActivityId(activity.id)}
+                  >
+                    <i style={{ background: activity.color }} />
+                    {activity.name}
+                  </button>
+                ))}
               </div>
             )}
             {spans.map((span, index) => (
@@ -450,7 +456,18 @@ export function Editor({
               目标名称
               <input name="name" defaultValue={target.goal?.name} maxLength={80} required />
             </label>
-            <div className="form-columns">
+            <label>
+              介绍
+              <textarea
+                name="description"
+                aria-label="介绍"
+                rows={4}
+                maxLength={MAX_GOAL_DESCRIPTION}
+                defaultValue={target.goal?.description}
+                placeholder="补充说明和具体内容"
+              />
+            </label>
+            <div className={goalKind === 'experience' ? undefined : 'form-columns'}>
               <label>
                 分组
                 <input
@@ -466,28 +483,37 @@ export function Editor({
                   ))}
                 </datalist>
               </label>
-              <label>
-                周期
-                <select
-                  name="period"
-                  value={goalPeriod}
-                  onChange={(event) => setGoalPeriod(event.target.value as Goal['period'])}
-                >
-                  <option value="day">每日</option>
-                  <option value="week">每周</option>
-                </select>
-              </label>
+              {goalKind !== 'experience' && (
+                <label>
+                  周期
+                  <select
+                    name="period"
+                    aria-label="周期"
+                    value={goalKind === 'behaviorRule' ? 'day' : goalPeriod}
+                    disabled={goalKind === 'behaviorRule'}
+                    onChange={(event) =>
+                      setGoalPeriod(event.target.value as NonNullable<Goal['period']>)
+                    }
+                  >
+                    <option value="day">每日</option>
+                    <option value="week">每周</option>
+                  </select>
+                </label>
+              )}
             </div>
             <label>
               判定方式
               <select
+                aria-label="判定方式"
                 value={goalKind}
                 onChange={(event) => setGoalKind(event.target.value as typeof goalKind)}
               >
                 <option value="time">自动：按计时</option>
                 <option value="tasks">绑定待办标签</option>
                 <option value="manual">手动勾选</option>
+                <option value="behaviorRule">行为规则</option>
                 <option value="script">自动化脚本</option>
+                <option value="experience">经验</option>
               </select>
             </label>
             {goalKind === 'time' && (
@@ -557,7 +583,35 @@ export function Editor({
             {goalKind === 'manual' && (
               <p className="muted">在目标卡片上勾选；AI 也可以代为勾选。</p>
             )}
-            <p className="muted">周期结束后才判定是否达成。</p>
+            {goalKind === 'behaviorRule' ? (
+              <>
+                <label>
+                  触发条件（P）
+                  <textarea
+                    name="trigger"
+                    rows={2}
+                    defaultValue={editedBehavior?.trigger}
+                    placeholder="例如：第二次重复考虑已经想过的理由"
+                    maxLength={MAX_BEHAVIOR_TEXT}
+                    required
+                  />
+                </label>
+                <label>
+                  目标行为（Q）
+                  <textarea
+                    name="action"
+                    rows={2}
+                    defaultValue={editedBehavior?.action}
+                    placeholder="例如：打开速记，写下问题与下一步"
+                    maxLength={MAX_BEHAVIOR_TEXT}
+                    required
+                  />
+                </label>
+                <p className="muted">每日回顾，结算后只可查看。</p>
+              </>
+            ) : goalKind !== 'experience' ? (
+              <p className="muted">周期结束后才判定是否达成。</p>
+            ) : null}
           </>
         )}
         {error && (
@@ -569,7 +623,10 @@ export function Editor({
           <button className="secondary" type="button" onClick={close}>
             取消
           </button>
-          <button className="primary" disabled={saving}>
+          <button
+            className="primary"
+            disabled={saving || (target.kind === 'record' && !recordActivities.length)}
+          >
             {saving ? '保存中…' : '保存'}
           </button>
         </footer>

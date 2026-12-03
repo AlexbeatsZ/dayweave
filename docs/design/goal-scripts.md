@@ -1,3 +1,7 @@
+## 2026-11-16 无头脚本库与试运行
+
+GET/POST /timelog/scripts、GET/PATCH/DELETE /timelog/scripts/{id} 复用客户端 script-library 保存和删除。POST /timelog/scripts/inspect、/timelog/scripts/test 复用 QuickJS 的元数据与试运行核心，数据来自同一 StateService 与 DesktopUsage，结果仅供调试，原中心 ScriptJudge 继续拥有目标判定。完整参数见 api.md。
+
 # 目标脚本
 
 用户 2026-11-04 要求：目标增加“自动化脚本”判定方式，脚本存放在可导入、会同步的脚本库中，可以利用时织采集的各种数据做复杂判断（例如“决定休息前不能有娱乐”“学习时使用无关软件的时长和次数不超过阈值”）。语言与规范由实现决定。随后要求结果由同步中心统一计算并分发：其他设备只改脚本和参数，避免不同设备算出不同结果。对外规范见 `docs/goal-scripts.md`。
@@ -32,3 +36,11 @@
 - 状态增量把 `scripts`、`goalResults` 按行合并，避免中心写结果与本机编辑在整字段层面冲突。
 - 新集合与新目标类型要求中心与所有客户端同时升级：旧中心的 `isDocumentKey` 不认识 `scripts/`、`goalResults/`，旧客户端会拒绝 `kind: 'script'`。部署时先升级中心。
 - 判定在中心的事件循环中同步执行；单次最多 5 秒，超时后该 basis 不再重试，所以一个坏脚本最多阻塞约 5 秒。
+
+## 进度分段
+
+脚本可选返回 segments，中心随原目标结果保存，每次仅同步实际变化。GET /timelog/goals 及 /context 的当前、上一期通过 scriptSegments 提供同一结果。同步请求通过 scriptSegments 声明客户端支持，中心为旧端投影标量进度。中心独占 goalResults 写入，拒绝配对端回传的计算结果。
+
+本项目个人目标以已配置的北京时间和 04:00 业务日为准。Vibe coding 按 04:00 到次日 03:59 渲染 24 格，规划分别显示早、中、晚 3 格。
+
+2026-12-02：经验文本和已归档目标不进入 `ctx.goals()`；修改经验也不改变脚本数据戳。归档脚本目标后原 ScriptJudge 停止判定，恢复后继续沿原 basis 与结果保留规则。

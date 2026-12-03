@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { closeDesktopWindow } from './close-desktop-window.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = path.join(os.tmpdir(), '.agents');
@@ -46,8 +47,7 @@ try {
   );
   assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
   // Goal scripts run in a blob worker; the file:// page and its CSP must allow it.
-  await page.getByRole('button', { name: '记录', exact: true }).click();
-  await page.getByRole('tab', { name: '目标', exact: true }).click();
+  await page.getByRole('button', { name: '目标', exact: true }).click();
   await page.getByRole('button', { name: '添加目标', exact: true }).first().click();
   await page.getByRole('combobox', { name: '判定方式' }).selectOption('script');
   await page.getByRole('button', { name: '新建脚本', exact: true }).click();
@@ -74,10 +74,7 @@ try {
   await page.getByLabel('任务备注').fill('关闭窗口前的最后一次编辑');
   await page.getByRole('button', { name: '保存任务', exact: true }).click();
   // Exercise the real window close handshake rather than terminating the process.
-  const closed = app.waitForEvent('close');
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
-  if (process.platform === 'darwin') await app.evaluate(({ app }) => app.quit());
-  await closed;
+  await closeDesktopWindow(app);
   app = undefined;
   let saved = JSON.parse(await readFile(path.join(profile, 'data.json'), 'utf8'));
   assert.equal(saved.tasks[0].notes, '关闭窗口前的最后一次编辑');
@@ -90,7 +87,7 @@ try {
   await page.getByLabel('任务备注').fill('生成新备份');
   await page.getByRole('button', { name: '保存任务', exact: true }).click();
   await expect.poll(async () => (await readSavedState())?.tasks[0]?.notes).toBe('生成新备份');
-  await app.close();
+  await closeDesktopWindow(app);
   app = undefined;
   await writeFile(path.join(profile, 'data.json'), '{corrupt', 'utf8');
   page = await launch();
@@ -106,7 +103,7 @@ try {
     }),
   );
 } finally {
-  if (app) await app.close();
+  if (app) await closeDesktopWindow(app);
   assert.ok(path.resolve(profile).startsWith(path.resolve(base) + path.sep));
   await rm(profile, { recursive: true, force: true });
 }

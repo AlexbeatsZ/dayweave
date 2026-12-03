@@ -1,16 +1,24 @@
 //! Read the frontmost window directly; no System Events process or Apple Events.
-use crate::{error::AppError, error::Result, monitor::WindowBounds};
+use crate::{
+    error::AppError,
+    error::Result,
+    monitor::{shale_page_url, WindowBounds, SHALE_ACTIVE_WEBVIEWER_ID},
+};
 use cocoa::base::{id, nil};
 use core_foundation::{
-    base::{CFGetTypeID, CFRelease, CFTypeRef, TCFType},
+    array::{CFArrayGetCount, CFArrayGetTypeID, CFArrayGetValueAtIndex, CFArrayRef},
+    base::{CFEqual, CFGetTypeID, CFHash, CFRelease, CFTypeRef, TCFType},
     string::{CFString, CFStringGetTypeID, CFStringRef},
+    url::{CFURLGetString, CFURLGetTypeID, CFURLRef},
 };
 use core_graphics::geometry::{CGPoint, CGSize};
 use objc::{class, msg_send, sel, sel_impl};
 use std::{
+    collections::VecDeque,
     ffi::{c_void, CStr},
     os::raw::c_char,
     sync::atomic::{AtomicI64, Ordering},
+    time::{Duration, Instant},
 };
 
 /// Start of the current run of failed window reads; 0 while reads succeed.
@@ -40,6 +48,8 @@ fn note_window_read(ok: bool) {
 
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
+    fn GetFrontProcess(process: *mut ProcessSerialNumber) -> i32;
+    fn GetProcessPID(process: *const ProcessSerialNumber, pid: *mut i32) -> i32;
     fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
     fn AXUIElementCopyAttributeValue(
         element: CFTypeRef,
@@ -50,6 +60,13 @@ extern "C" {
     fn AXUIElementGetTypeID() -> usize;
     fn AXValueGetTypeID() -> usize;
     fn AXValueGetValue(value: CFTypeRef, kind: i32, result: *mut c_void) -> bool;
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct ProcessSerialNumber {
+    high: u32,
+    low: u32,
 }
 
 struct OwnedCF(CFTypeRef);
@@ -68,11 +85,13 @@ impl Drop for Pool {
 }
 
 pub struct FrontmostWindow {
+    pub window_id: usize,
     pub app_name: String,
     pub bundle_identifier: String,
     pub app_path: String,
     pub title: String,
     pub bounds: Option<WindowBounds>,
+    pub shale_page: Option<(String, String)>,
 }
 
 unsafe fn window_bounds(window: CFTypeRef) -> Option<WindowBounds> {
@@ -133,15 +152,33 @@ unsafe fn attribute(element: CFTypeRef, name: &str) -> Result<Option<OwnedCF>> {
     }
 }
 
-pub fn frontmost_window() -> Result<FrontmostWindow> {
+unsafe fn frontmost_pid() -> Result<i32> {
+    // This sampler has no AppKit event loop. NSWorkspace can keep returning an old
+    // frontmost application, so obtain the current process directly on every sample.
+    let mut process = ProcessSerialNumber::default();
+    let mut pid = 0;
+    let error = GetFrontProcess(&mut process);
+    if error != 0 {
+        return Err(AppError::Unknown(format!(
+            "GetFrontProcess failed: {error}"
+        )));
+    }
+    let error = GetProcessPID(&process, &mut pid);
+    if error != 0 || pid <= 0 {
+        return Err(AppError::Unknown(format!("GetProcessPID failed: {error}")));
+    }
+    Ok(pid)
+}
+
+pub fn frontmost_window(include_browser_url: bool) -> Result<FrontmostWindow> {
     unsafe {
         let _pool = Pool(msg_send![class!(NSAutoreleasePool), new]);
-        let workspace: id = msg_send![class!(NSWorkspace), sharedWorkspace];
-        let app: id = msg_send![workspace, frontmostApplication];
+        let pid = frontmost_pid()?;
+        let app: id =
+            msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: pid];
         if app == nil {
             return Err(AppError::Unknown("没有前台应用".into()));
         }
-        let pid: i32 = msg_send![app, processIdentifier];
         let app_name = ns_string(msg_send![app, localizedName]);
         let bundle_identifier = ns_string(msg_send![app, bundleIdentifier]);
         let url: id = msg_send![app, bundleURL];
@@ -156,11 +193,12 @@ pub fn frontmost_window() -> Result<FrontmostWindow> {
         }
         let application = OwnedCF(element);
         AXUIElementSetMessagingTimeout(application.0, 0.8);
-        // The application itself is known from NSWorkspace; a failed window read only loses
+        // The application itself is known from the current process; a failed window read only loses
         // the title, so the activity is still recorded under the application name.
-        let window = (|| -> Result<(String, Option<WindowBounds>)> {
+        let mut shale_page = None;
+        let window = (|| -> Result<(usize, String, Option<WindowBounds>)> {
             let Some(window) = attribute(application.0, "AXFocusedWindow")? else {
-                return Ok((String::new(), None));
+                return Ok((pid as usize, String::new(), None));
             };
             if CFGetTypeID(window.0) != AXUIElementGetTypeID() {
                 return Err(AppError::Unknown("辅助功能返回了无效的窗口类型".into()));
@@ -169,17 +207,122 @@ pub fn frontmost_window() -> Result<FrontmostWindow> {
             let title = attribute(window.0, "AXTitle")?
                 .and_then(|value| cf_string(value.0))
                 .unwrap_or_default();
-            Ok((title, window_bounds(window.0)))
+            if include_browser_url && bundle_identifier == "io.github.alexbeatsz.shale" {
+                shale_page = read_shale_page(window.0).filter(|_| {
+                    frontmost_pid().ok() == Some(pid)
+                        && attribute(application.0, "AXFocusedWindow")
+                            .ok()
+                            .flatten()
+                            .is_some_and(|focused| CFEqual(window.0, focused.0) != 0)
+                });
+            }
+            Ok((
+                CFHash(window.0) as usize ^ ((pid as usize) << 32),
+                title,
+                window_bounds(window.0),
+            ))
         })();
         note_window_read(window.is_ok());
-        let (title, bounds) = window.unwrap_or_default();
+        let (window_id, title, bounds) =
+            window.unwrap_or_else(|_| (pid as usize, String::new(), None));
         Ok(FrontmostWindow {
+            window_id,
             app_name,
             bundle_identifier,
             app_path,
             title,
             bounds,
+            shale_page,
         })
+    }
+}
+
+// Native AXWebArea exposes the committed URL as a CFURL. Search the Shale
+// renderer for its marker, then stop at the first document beneath that marker.
+unsafe fn read_shale_page(window: CFTypeRef) -> Option<(String, String)> {
+    let mut search = AxSearch {
+        remaining: 384,
+        deadline: Instant::now() + Duration::from_millis(500),
+    };
+    let host = search.find(window, "AXWebArea")?;
+    let marker = search.find(host.0, SHALE_ACTIVE_WEBVIEWER_ID)?;
+    let document = search.find(marker.0, "AXWebArea")?;
+    let url = attribute(document.0, "AXURL").ok()??;
+    let raw = if CFGetTypeID(url.0) == CFURLGetTypeID() {
+        cf_string(CFURLGetString(url.0 as CFURLRef) as CFTypeRef)?
+    } else {
+        cf_string(url.0)?
+    };
+    let title = attribute(document.0, "AXTitle")
+        .ok()
+        .flatten()
+        .and_then(|value| cf_string(value.0))
+        .unwrap_or_default();
+    Some((title, shale_page_url(&raw)?))
+}
+
+struct AxSearch {
+    remaining: usize,
+    deadline: Instant,
+}
+
+impl AxSearch {
+    unsafe fn find(&mut self, root: CFTypeRef, target: &str) -> Option<OwnedCF> {
+        use core_foundation::base::CFRetain;
+
+        let mut pending = VecDeque::from([OwnedCF(CFRetain(root))]);
+        while let Some(node) = pending.pop_front() {
+            if self.remaining == 0 || Instant::now() >= self.deadline {
+                return None;
+            }
+            self.remaining -= 1;
+            AXUIElementSetMessagingTimeout(node.0, 0.15);
+            // The starting node is intentional. A deeper WebArea is a document
+            // boundary and its contents never participate in marker selection.
+            if node.0 != root {
+                let Some(role) = attribute(node.0, "AXRole")
+                    .ok()
+                    .flatten()
+                    .and_then(|role| cf_string(role.0))
+                else {
+                    continue;
+                };
+                if role == "AXWebArea" {
+                    if target == "AXWebArea" {
+                        return Some(node);
+                    }
+                    continue;
+                }
+                if target == SHALE_ACTIVE_WEBVIEWER_ID
+                    && attribute(node.0, "AXDOMIdentifier")
+                        .ok()
+                        .flatten()
+                        .and_then(|value| cf_string(value.0))
+                        .as_deref()
+                        == Some(target)
+                {
+                    return Some(node);
+                }
+                if !matches!(role.as_str(), "AXGroup" | "AXScrollArea" | "AXSplitGroup") {
+                    continue;
+                }
+            }
+            let Some(children) = attribute(node.0, "AXChildren").ok().flatten() else {
+                continue;
+            };
+            if CFGetTypeID(children.0) != CFArrayGetTypeID() {
+                continue;
+            }
+            let array = children.0 as CFArrayRef;
+            let capacity = self.remaining.saturating_sub(pending.len());
+            for index in 0..CFArrayGetCount(array).min(capacity as isize) {
+                let child = CFArrayGetValueAtIndex(array, index);
+                if !child.is_null() && CFGetTypeID(child) == AXUIElementGetTypeID() {
+                    pending.push_back(OwnedCF(CFRetain(child)));
+                }
+            }
+        }
+        None
     }
 }
 

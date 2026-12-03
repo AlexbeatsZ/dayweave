@@ -1,10 +1,11 @@
 import type { AppState } from '../model.js';
-import type { SyncConflict, SyncDocument } from './document.js';
+import type { SyncDocument } from './document.js';
 import type { State as TimeState } from '../timelog/domain.js';
 
 export type Peer = { name: string; endpoint: string; hubId: string };
 export type SyncConfig = {
   version: 1;
+  arrangementsVersion?: 1;
   deviceId: string;
   name: string;
   enabled: boolean;
@@ -15,9 +16,9 @@ export type SyncConfig = {
   seq: number;
   base?: SyncDocument;
   revision?: string;
+  goalSegmentBaseline?: true;
   lastSync?: number;
   incoming?: { sent: SyncDocument; reply: SyncReply };
-  conflicts: SyncConflict[];
   hub?: {
     port: number;
     clients: Record<string, { name: string; key: string; seq: number }>;
@@ -25,8 +26,7 @@ export type SyncConfig = {
   };
 };
 export type SyncStatus = {
-  delivery?:
-    'off' | 'saved' | 'pending' | 'syncing' | 'synced' | 'offline' | 'conflict' | 'local-error';
+  delivery?: 'off' | 'saved' | 'pending' | 'syncing' | 'synced' | 'offline' | 'local-error';
   pendingChanges?: boolean;
   mode: 'off' | 'hub' | 'client';
   name: string;
@@ -39,10 +39,10 @@ export type SyncStatus = {
   lastSync?: number;
   error: string;
   peers?: { id: string; name: string }[];
-  conflicts: SyncConflict[];
 };
 export type SyncRequest = {
-  protocol?: 2;
+  protocol?: 3;
+  scriptSegments?: true;
   through?: string;
   seq: number;
   name?: string;
@@ -51,18 +51,17 @@ export type SyncRequest = {
   base?: SyncDocument;
 };
 export type SyncReply = {
-  protocol?: 2;
+  protocol?: 3;
   seq: number;
   hubId: string;
   revision: string;
   state?: AppState;
   base?: SyncDocument;
-  conflicts?: SyncConflict[];
 };
 export interface SyncStorage {
   read(): Promise<string | null>;
   write(content: string): Promise<void>;
-  preserve?(content: string): Promise<void>;
+  preserve?(content: string, name?: string): Promise<void>;
 }
 export interface SyncState {
   snapshot(): Promise<{ state: AppState }>;
@@ -80,5 +79,4 @@ export type SyncBridge = {
   enableHub?(): Promise<SyncStatus>;
   invite?(): Promise<string>;
   revoke?(id: string): Promise<SyncStatus>;
-  resolve(index: number, keepLocal: boolean): Promise<SyncStatus>;
 };

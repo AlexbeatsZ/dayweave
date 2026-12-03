@@ -1,3 +1,4 @@
+import { stateWithActivities } from './fixtures/activities';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -53,7 +54,7 @@ test('difficulty is easy, medium or hard and PATCH omission preserves it', () =>
 });
 
 test('saved linked records are read-only reference minutes and never fill an empty actual value', () => {
-  const state = emptyState();
+  const state = stateWithActivities();
   const task = newTask('样品分析', { id: 'analysis', actualMinutes: null });
   state.tasks = [task];
   let timelog = startTimer(state.timelog, 'study', '', at, { taskId: task.id });
@@ -101,8 +102,7 @@ test('estimated and actual minutes merge as independent task fields and explicit
   const remote = structuredClone(base);
   remote.tasks[0].actualMinutes = 32.5;
   const merged = mergeDocuments(toDocument(base), toDocument(local), toDocument(remote));
-  assert.equal(merged.conflicts.length, 0);
-  const saved = fromDocument(merged.doc, emptyState());
+  const saved = fromDocument(merged, emptyState());
   assert.equal(saved.tasks[0].estimatedMinutes, 45);
   assert.equal(saved.tasks[0].actualMinutes, 32.5);
   const cleared = structuredClone(saved);
