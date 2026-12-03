@@ -1,8 +1,12 @@
 # 时织 AI 接口与 ROG 接入
 
-2026-12-02 源码 OpenAPI 2.10.0：任务查询统一沿用手动 `order`（原完成/置顶分组保留），不提供日期、难度或优先级排序；任务 POST/PATCH 不再接受 `priority`。CLI 沿现有任务 PATCH 修改 `order`；旧字段仅兼容读档/同步。
+2026-12-02 OpenAPI 2.12.0：任务查询统一沿用手动 `order`（原完成/置顶分组保留），不提供日期、难度或优先级排序；任务 POST/PATCH 不再接受 `priority`。CLI 沿现有任务 PATCH 修改 `order`；旧字段仅兼容读档/同步。
 
 Windows/macOS 程序启动后提供本机 HTTP API；也可使用 Release 的 `Dayweave-AI-tools` 包在 ROG 运行无界面服务。写入与界面共用领域校验、串行事务及原子保存，成功后广播给界面。正计时、倒计时与任务计时共用同一个活动计时器。
+
+## 主题配色
+
+`GET/PATCH /settings` 支持 `colorSource`（`default`、`custom`、`system`）与 `themeColor`（`#RRGGBB`）。`theme` 的浅/深/系统明暗偏好独立保留。省略字段不修改；只改配色不会补写默认时区。系统色板由每台客户端本地解析，无头服务仅保存选项，自定义颜色由共享 HCT 生成完整浅深色角色。通用 CLI 使用 `--body-file` 传相同正文。
 
 ## 连接与鉴权
 

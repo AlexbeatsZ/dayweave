@@ -1,6 +1,8 @@
 # 时织 / Dayweave Server
 
-独立版本 `0.2.10`，共享客户端 `0.5.12` 的业务、计时、同步及 SQLite 所有者。需要 **Node 24（24.14.1 或更高的 24.x）或 Node 26**，CI 在 Windows/Ubuntu 的 Node 24.14.1 与 26 上验证。包已含 JavaScript 依赖，不需要 npm install、编译、Electron、React、Rust 或本机采集程序。Node 运行时由运行机器提供。
+独立版本 `0.2.19`，共享客户端 `0.5.22` 的业务、计时、同步及 SQLite 所有者。需要 **Node 24（24.14.1 或更高的 24.x）或 Node 26**，CI 在 Windows/Ubuntu 的 Node 24.14.1 与 26 上验证。包已含 JavaScript 依赖，不需要 npm install、编译、Electron、React、Rust 或本机采集程序。Node 运行时由运行机器提供。
+
+0.2.19 支持目标独立介绍、experience 纯文本类型、归档状态查询及主题配色偏好（colorSource/themeColor），OpenAPI 2.12.0。新字段由共享 schema、StateService、delta 与同步文档持有；系统色板由客户端本机解析。升级中心后更新所有配对客户端再使用新类型/偏好，状态版本2、协议3不变。
 
 0.2.17 同步冲突一律保留中心版本：合并不再生成冲突候选，回执不再带 `conflicts`，管理状态不再含冲突列表，OpenAPI 2.8.0 删除 `/sync/resolve`；配对邀请地址 Tailscale 优先。业务 JSON 版本 2、同步协议 3 不变，旧客户端照常同步。
 
