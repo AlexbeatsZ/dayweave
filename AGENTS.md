@@ -20,6 +20,7 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 
 # Active Work
 
+- 2026-12-03 加载动画去掉 contained 圆形有色底，只保留主题 primary 图案；4项相关浏览器流程（含6种启动配色）与完整类型通过。客户端0.5.23/code45补丁正在构建交付，Server0.2.19不变，完成状态以月日志为准。
 - 手机和平板已安装并启动新版，但本轮都处于锁屏；解锁后原生界面/系统色切换与自然同步仍待正常使用验收。两台 Android 的系统动态色资源读取成功，Mac/Windows 正式包的系统强调色与自定义配色已在隔离 profile 实测。
 - `codex/behavior-rule-goals` 中倒计时到期提醒仍是待审阅功能，未并入；只纳入其中独立、安全且已验证的网关改动。`feat/watch-bridge` 的旧手表原型已被现行 S4 实现取代，保留历史分支，不恢复旧页面。
 - Windows Shale 网页采集的实际解锁桌面、Android 前后台/冷启动、跨设备自然同步与 S4 实体交互尚需正常使用验收。浏览器和编译检查不能替代这些结果。

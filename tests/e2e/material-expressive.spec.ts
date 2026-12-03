@@ -69,6 +69,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const size = await indicator.boundingBox();
     expect(size!.width).toBe(48);
     expect(size!.height).toBe(48);
+    await expect(indicator).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(indicator).toHaveCSS('border-width', '0px');
     if (reducedMotion === 'reduce') {
       await page.waitForTimeout(700); // Observe the absence of RAF motion over a complete morph interval.
       expect(await indicator.locator('path').getAttribute('d')).toBe(first);
@@ -82,3 +84,57 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(page.locator('.material-expressive')).toBeVisible();
   });
 }
+
+test('startup loading has no colored container and follows cached default, custom and system palettes', async ({
+  browser,
+}) => {
+  for (const source of ['default', 'custom', 'system'] as const) {
+    for (const theme of ['light', 'dark'] as const) {
+      const context = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        reducedMotion: 'reduce',
+      });
+      try {
+        await context.addInitScript(() => {
+          Object.assign(window, {
+            clearlist: {
+              load: () => new Promise(() => {}),
+              onBeforeClose: () => {},
+              readyToClose: () => {},
+            },
+          });
+        });
+        const page = await context.newPage();
+        await page.goto('/');
+        const expected = await page.evaluate(
+          async ({ theme, source }) => {
+            const modulePath = '/src/material/palette.ts';
+            const { createPalette } = await import(/* @vite-ignore */ modulePath);
+            const colors = createPalette(source === 'default' ? '#3f5f90' : '#00857d');
+            localStorage.setItem('dayweave.appearance', theme);
+            localStorage.setItem(
+              'dayweave.palette',
+              JSON.stringify({ colors, colorSource: source, themeColor: '#00857d' }),
+            );
+            return colors[theme].primary as string;
+          },
+          { theme, source },
+        );
+        await page.reload();
+        const indicator = page.getByRole('progressbar', { name: '正在打开你的安排' });
+        await expect(indicator).toBeVisible();
+        await expect(indicator).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(indicator).toHaveCSS('border-width', '0px');
+        const rgb = expected
+          .slice(1)
+          .match(/../g)!
+          .map((part) => parseInt(part, 16));
+        await expect(indicator).toHaveCSS('color', `rgb(${rgb.join(', ')})`);
+        await expect(indicator.locator('path')).toHaveCSS('fill', `rgb(${rgb.join(', ')})`);
+        await page.screenshot({ path: `.local/preview/loading/${source}-${theme}.png` });
+      } finally {
+        await context.close();
+      }
+    }
+  }
+});

@@ -49,6 +49,8 @@ API OpenAPI 2.12.0 的 GET/PATCH /settings 与通用 CLI 支持相同字段；PA
 
 加载组件仅出现在实际 `snapshot.loaded=false` 且无错误时，不作为品牌装饰常驻，也不延迟加载以展示动画。失败时仍显示原有错误和恢复入口。组件自带 progressbar 语义；实际延迟加载测试检查形状路径变化、48px 大小及减弱动画策略。
 
+2026-12-03 加载指示器统一使用无容器形式：移除 `contained` 的有色圆形底，只保留当前主题 primary 的变形图案，不增加外框或背景。启动前缓存的默认/自定义/系统浅深色也遵循相同规则；共享组件不保存额外配色状态。
+
 原 `Modal` 继续负责焦点恢复、Escape、Android 返回和嵌套对话框。原 TaskComposer、DateNavigator、TaskCheck、TimerPanel、Settings 均保留状态与保存路径。表现层改造不能削弱并发检查、错误保留草稿、计时 ID、无头 API 或实体拖动的规则。
 
 ## 预览与验收
