@@ -6,6 +6,8 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 
 # Current State
 
+- 2026-12-02 目标独立页面（源码）：共享主导航顺序为待办/记录/目标/安排/统计，手机五等宽底栏、桌面常驻侧栏；记录只保留时间线/计时。目标复用原卡片/编辑/事务/接口，独立页不显示记录筛选和并行计时处理区，全局计时栏保留。24 项目标领域/API 测试及 18 项相关浏览器流程通过，18 张隔离预览已刷新（含 phone-goals-light/dark.png）。排除既有手表 JS 声明错误后前端/Electron 类型通过；完整检查仍受原 TS7016 阻挡。仍为 Material 预览分支，未构建、发版或安装。
+
 - 2026-12-02 排序纠正（源码）：任务只保留手动排序；编辑器优先级、周视图优先级标签/排序/拖动赋值及共享日期/难度排序参数已删除，AI 查询同序。旧 priority 仅兼容读档/同步，任务 POST/PATCH 不再接受；OpenAPI 2.10.0。完成状态与置顶分组沿用。266项Node及3项相关浏览器流程通过；完整类型检查受既有手表JS声明缺失TS7016阻挡，排除该旧测试后前端/Electron类型通过。仍处于 Material 预览分支，未构建、发版或安装。
 
 - 2026-11-26 手表0.2.3/code5已装S4并发布watch-v0.2.3：新增GB保持清醒本机纯振动桥，复用原页面与圆形图标，3次long/去重/过期/取消；11项协议测试通过。须配合GB2026.11.22/code277，GB最终正式设置动作已收到ready与三次本机振动API后的executed，实际振感待用户确认；0.2.2已撤为草稿。桌面/手机Dayweave与中心未更新。
@@ -123,7 +125,7 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 
 - 2026-11-26 用户已审阅手表圆形图标并授权部署；手表端0.2.1/code3构建成功，已通过K70/Gadgetbridge安装到S4，手表回报安装完成并刷新13个快应用列表。包内沿用绿色图案/白色圆板/浅色边缘/透明四角，图标目测仍待用户确认；`node scripts/make-watch-icon.mjs`可复现。防睡懒觉周规则归Gadgetbridge S4「保持清醒」，本轮不改Dayweave中心/API或桌面前端。
 
-- `codex/material-3-expressive` 等待用户审阅实际截图与开发预览；批准界面后才能构建。实际 Electron/Android 外壳、打包体积、实体设备与完整原生控件验收尚未执行，不以浏览器验证替代。API/OpenAPI/CLI 与共享领域未改变。
+- `codex/material-3-expressive` 等待用户审阅实际截图与开发预览；批准界面后才能构建。实际 Electron/Android 外壳、打包体积、实体设备与完整原生控件验收尚未执行，不以浏览器验证替代。目标页面拆分沿用现有 REST/OpenAPI/CLI/无头接口；排序契约纠正见 Current State。
 
 - ROG 局域网 192.168.31.32:49732 从 Mac/平板均超时(未改防火墙)，各端以 Tailscale 为首选。K70 0.5.20 已安装，最近一次业务同步早于本次中心切换，待手机正常打开应用后自然同步。
 

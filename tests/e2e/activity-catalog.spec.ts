@@ -27,7 +27,7 @@ test('an unused old preset is hidden and the goal editor offers only the created
   await page.getByLabel('活动名称').fill('专项练习');
   await page.getByRole('button', { name: '保存', exact: true }).click();
   await expect(page.getByRole('button', { name: '开始 专项练习', exact: true })).toBeVisible();
-  await page.getByRole('tab', { name: '目标', exact: true }).click();
+  await page.getByRole('button', { name: '目标', exact: true }).click();
   await page.getByRole('button', { name: '添加目标', exact: true }).first().click();
   const options = page.getByRole('group', { name: '规则 1 的活动' }).getByRole('button');
   await expect(options).toHaveText(['专项练习']);

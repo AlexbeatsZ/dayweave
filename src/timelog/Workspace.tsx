@@ -32,7 +32,8 @@ import { useTimelineDays } from '../phone/useTimelineDays';
 import { TimerPanel } from './components/TimerPanel';
 import { DateNavigator } from '../phone/DateNavigator';
 import { AlignedUsageTimeline, UsageToolbar, type TimelineMode } from '../usage/Timeline';
-export type TimePage = 'timeline' | 'timer' | 'goals';
+export type RecordPage = 'timeline' | 'timer';
+export type TimePage = RecordPage | 'goals';
 type Confirm = { title: string; body: string; action: () => Promise<boolean> };
 const activityStyle = (color: string) => ({ '--activity-color': color }) as CSSProperties;
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -44,7 +45,7 @@ export default function Workspace({
   filter,
 }: {
   page: TimePage;
-  onPageChange: (page: TimePage) => void;
+  onPageChange: (page: RecordPage) => void;
   initialDate?: string;
   filter?: { activityId?: string; tag?: string };
 }) {

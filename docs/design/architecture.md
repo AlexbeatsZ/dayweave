@@ -48,7 +48,7 @@
 | `components/ColorPicker.tsx`                        | 清单、课程和两类标签共用颜色选择；活动沿用原生颜色输入            | `ColorPicker`                                                        |
 | `components/Modal.tsx`                              | 原生 modal 生命周期、焦点、最顶层 Android 返回                    | `Modal` 的普通/底部/侧栏呈现                                         |
 | `phone/Statistics.tsx`                              | 每日任务与记录汇总、全部待办/记录统计入口                         | `PhoneStatistics`                                                    |
-| `timelog/Workspace.tsx`                             | 时间模块事务协调、编辑与受控子页                                  | `TimeLog` 传入子页，所有宽度共用时间线/计时/目标                     |
+| `timelog/Workspace.tsx`                             | 时间模块事务协调、编辑与受控子页                                  | `TimeLog` 传入页面，时间线/计时及独立目标主页面共用同一事务与编辑实现                     |
 | `timelog/components/TimerPanel.tsx`                 | 一个计时面板：活动选择/长按编辑、运行控制、预设、关联、下一活动   | 已保存 state 与共用 commit 回调                                      |
 | `phone/useTimelineDays.ts`                          | 历史窗口锚点、追加天数、跳转与可见日投影                          | `list` / `dates` / `jump`                                            |
 | `timelog/components/TimelineEntries.tsx`            | 手机和桌面共用时间边界、空档与运行记录                            | entries、明确日期、编辑回调                                          |

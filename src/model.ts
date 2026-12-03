@@ -355,6 +355,7 @@ export type Timer = z.infer<typeof timerSchema>;
 export type View =
   | 'timetable'
   | 'timelog'
+  | 'goals'
   | 'today'
   | 'upcoming'
   | 'all'

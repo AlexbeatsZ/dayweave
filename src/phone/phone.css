@@ -102,7 +102,7 @@
 }
 .phone-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   min-height: var(--phone-nav);
   padding: 4px 8px calc(4px + var(--safe-bottom));
   background: var(--bg);

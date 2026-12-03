@@ -20,8 +20,7 @@ test('a behavior rule counts triggers and actions side by side and resets on the
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: '手机底部导航' });
   const openGoals = async () => {
-    await nav.getByRole('button', { name: '手机记录', exact: true }).click();
-    await page.getByRole('tab', { name: '目标', exact: true }).click();
+    await nav.getByRole('button', { name: '手机目标', exact: true }).click();
   };
   await openGoals();
   await page.getByRole('button', { name: '添加目标', exact: true }).first().click();

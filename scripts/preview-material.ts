@@ -40,7 +40,7 @@ try {
     await page.getByRole('button', { name: '记录', exact: true }).click();
     await page.getByRole('tab', { name: '计时', exact: true }).click();
     await capture('desktop-activities');
-    await page.getByRole('tab', { name: '目标', exact: true }).click();
+    await page.getByRole('button', { name: '目标', exact: true }).click();
     await capture('desktop-goals');
     await page.getByRole('button', { name: '统计', exact: true }).click();
     await capture('desktop-statistics');
@@ -56,18 +56,20 @@ try {
     await page.getByRole('button', { name: '手机记录', exact: true }).click();
     await page.getByRole('tab', { name: '计时', exact: true }).click();
     await capture('phone-activities');
+    await page.getByRole('button', { name: '手机目标', exact: true }).click();
+    await capture('phone-goals');
     await context.close();
   }
   if (errors.length) throw new Error(errors.join('\n'));
   await writeFile(
     new URL('result.json', output),
     JSON.stringify(
-      { date: '2026-11-26', source: 'synthetic isolated browser profile', screenshots: 16, errors },
+      { date: '2026-12-02', source: 'synthetic isolated browser profile', screenshots: 18, errors },
       null,
       2,
     ),
   );
-  console.log(`Saved 16 isolated previews to ${output.pathname}`);
+  console.log(`Saved 18 isolated previews to ${output.pathname}`);
 } finally {
   await browser.close();
 }

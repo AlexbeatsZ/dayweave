@@ -47,8 +47,7 @@ try {
   );
   assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
   // Goal scripts run in a blob worker; the file:// page and its CSP must allow it.
-  await page.getByRole('button', { name: '记录', exact: true }).click();
-  await page.getByRole('tab', { name: '目标', exact: true }).click();
+  await page.getByRole('button', { name: '目标', exact: true }).click();
   await page.getByRole('button', { name: '添加目标', exact: true }).first().click();
   await page.getByRole('combobox', { name: '判定方式' }).selectOption('script');
   await page.getByRole('button', { name: '新建脚本', exact: true }).click();

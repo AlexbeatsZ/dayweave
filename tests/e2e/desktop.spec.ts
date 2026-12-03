@@ -186,7 +186,13 @@ test('permanent desktop navigation and shared pages fit widescreen, 16:10 and co
     await page.setViewportSize(viewport);
     await expect(mainNav(page)).toBeVisible();
     await expect(page.getByRole('button', { name: '打开导航', exact: true })).toHaveCount(0);
-    await expect(mainNav(page).locator(':scope > button')).toHaveCount(4);
+    await expect(mainNav(page).locator(':scope > button small')).toHaveText([
+      '待办',
+      '记录',
+      '目标',
+      '安排',
+      '统计',
+    ]);
     await navigate(page, '待办');
     await expect(page.getByRole('complementary', { name: '待办分类', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '新增所属清单', exact: true })).toBeVisible();
@@ -217,7 +223,10 @@ test('permanent desktop navigation and shared pages fit widescreen, 16:10 and co
       await page.screenshot({
         path: path.join(screenshots, `timeline-${viewport.width}x${viewport.height}.png`),
       });
-    await page.getByRole('tab', { name: '目标', exact: true }).click();
+    await navigate(page, '目标');
+    await expect(page.locator('[data-section="goals"]')).toBeVisible();
+    await expect(page.locator('.phone-header h1')).toHaveText('目标');
+    await expect(page.getByRole('tablist')).toHaveCount(0);
     await expect(page.locator('.goal-card')).toHaveCount(3);
     await expect(page.getByLabel('查看日期', { exact: true })).toHaveCount(0);
     if (viewport.width === 1440 || viewport.width === 900)

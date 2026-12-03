@@ -1,4 +1,4 @@
-import Workspace, { type TimePage } from '../timelog/Workspace';
+import Workspace, { type RecordPage, type TimePage } from '../timelog/Workspace';
 import '../timelog/scoped.css';
 import { store, useStore } from '../store';
 import { finishTimer, duration, liveSpans, formatDuration } from '../timelog/domain';
@@ -10,7 +10,7 @@ export function TimeLog({
   filter,
 }: {
   page: TimePage;
-  onPageChange: (page: TimePage) => void;
+  onPageChange: (page: RecordPage) => void;
   initialDate?: string;
   filter?: { activityId?: string; tag?: string };
 }) {
@@ -18,7 +18,7 @@ export function TimeLog({
   const [error, setError] = useState('');
   return (
     <div className="timelog-module">
-      {!!data.timelog.conflictedTimers?.length && (
+      {page !== 'goals' && !!data.timelog.conflictedTimers?.length && (
         <section className="sync-conflicts">
           <h3>离线期间出现了同时计时</h3>
           <p>每一条都已保留，请检查后分别结束。</p>

@@ -124,8 +124,7 @@ async function seed(page: Page) {
     { state, usage },
   );
   await page.goto('/');
-  await page.getByRole('button', { name: '记录', exact: true }).click();
-  await page.getByRole('tab', { name: '目标', exact: true }).click();
+  await page.getByRole('button', { name: '目标', exact: true }).click();
 }
 
 test('goal cards show hub results; the editor test-runs scripts in the QuickJS sandbox with local records and usage', async ({

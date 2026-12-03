@@ -9,7 +9,7 @@ Dayweave combines Clearlist (MIT, Clearlist contributors) and Open Timelog (MIT,
 
 - Color roles are generated from Google's Material Color Utilities 0.4.0 (Apache-2.0), https://github.com/material-foundation/material-color-utilities. The generator is `scripts/generate-material-theme.ts`; its generated color/physics tokens are retained in source.
 - The loading indicator reuses M3 Expressive Web 1.8.0 by Kyra Labs (Apache-2.0), https://github.com/kyra-labs/m3exp-web. Its React, shapes, motion, CSS and tokens packages retain upstream LICENSE/NOTICE attribution. This is an independent community implementation, not a Google product.
-- Navigation SVGs in `src/material/icons/` are unmodified Google Material Symbols Rounded (Apache-2.0), https://github.com/google/material-design-icons/tree/master/symbols/web. Four selected SVGs are stored locally; no remote icon/font request is required.
+- Navigation SVGs in `src/material/icons/` are unmodified Google Material Symbols Rounded (Apache-2.0), https://github.com/google/material-design-icons/tree/master/symbols/web. Five selected SVGs are stored locally; no remote icon/font request is required.
 - Roboto Flex is self-hosted from `@fontsource-variable/roboto-flex` 5.3.0, copyright The Roboto Flex Project Authors (SIL Open Font License 1.1), https://github.com/googlefonts/roboto-flex. CJK text uses the installed system sans-serif fallback.
 
 ## Automatic activity collection

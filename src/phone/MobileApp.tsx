@@ -32,7 +32,7 @@ import { Arrangements } from '../components/Arrangements';
 import { Calendar } from '../components/Calendar';
 import { TimeLog } from '../components/TimeLog';
 import { pendingPairingKey } from '../sync/invitation';
-import type { TimePage } from '../timelog/Workspace';
+import type { RecordPage } from '../timelog/Workspace';
 import { TaskComposer } from './TaskComposer';
 import { FloatingAdd, PhoneTabs, PhoneTopbar, useSwipeTabs, useTabTransition } from './Navigation';
 import { DateNavigator } from './DateNavigator';
@@ -48,6 +48,7 @@ const titles: Record<string, string> = {
   inbox: '待办箱',
   calendar: '任务日历',
   timetable: '安排',
+  goals: '目标',
   stats: '统计',
 };
 /** "约 90 分钟 · 15:00 前 · 任务约 70 分钟", whatever of it is known. */
@@ -67,7 +68,7 @@ export function MobileApp() {
     { data } = snapshot;
   const phone = usePhone();
   const [view, setView] = useState<View>(location.hash === '#timetable' ? 'timetable' : 'today');
-  const [timePage, setTimePage] = useState<TimePage>('timeline');
+  const [timePage, setTimePage] = useState<RecordPage>('timeline');
   const clock = useClock();
   const [day, setDay] = useState(dateKey());
   const [drawer, setDrawer] = useState(false),
@@ -93,7 +94,8 @@ export function MobileApp() {
     previousToday.current = today;
   }, [today]);
   const timeView = view === 'timelog';
-  const taskView = !['timetable', 'timelog', 'calendar', 'focus', 'stats'].includes(view);
+  const goalView = view === 'goals';
+  const taskView = !['timetable', 'timelog', 'goals', 'calendar', 'focus', 'stats'].includes(view);
   const live = data.tasks.filter((task) => !taskCompleted(task) && !task.deletedAt);
   const title =
     view === 'timelog'
@@ -150,7 +152,7 @@ export function MobileApp() {
       .catch((error) => notice(String(error)));
   }
   const notice = (text: string) => setToast({ text });
-  function navigate(next: View, panel?: TimePage) {
+  function navigate(next: View, panel?: RecordPage) {
     setView(next);
     if (panel) setTimePage(panel);
     setSelected(null);
@@ -173,7 +175,6 @@ export function MobileApp() {
   const recordTabs = [
     { id: 'timeline' as const, label: '时间线' },
     { id: 'timer' as const, label: '计时' },
-    { id: 'goals' as const, label: '目标' },
   ];
   const statisticsTabs = [
     { id: 'daily', label: '每日' },
@@ -195,13 +196,13 @@ export function MobileApp() {
       : view === 'timetable'
         ? arrangement
         : statisticsPage;
-  useTabTransition(scroll, showTaskTabs ? view : `${view}:${activeTab}`, [
+  useTabTransition(scroll, showTaskTabs || goalView ? view : `${view}:${activeTab}`, [
     'today',
     'all',
     'inbox',
     'timelog:timeline',
     'timelog:timer',
-    'timelog:goals',
+    'goals',
     'timetable:calendar',
     'timetable:timetable',
     'stats:daily',
@@ -221,7 +222,7 @@ export function MobileApp() {
   }, [day, view, snapshot.loaded]);
   const changeTab = (id: string) => {
     if (showTaskTabs) navigate(id as View);
-    else if (timeView) setTimePage(id as TimePage);
+    else if (timeView) setTimePage(id as RecordPage);
     else setStatisticsPage(id as StatisticsPage);
     scroll.current?.scrollTo(0, 0);
   };
@@ -364,9 +365,11 @@ export function MobileApp() {
           ? 'tasks'
           : timeView
             ? 'records'
-            : view === 'timetable'
-              ? 'arrangements'
-              : 'statistics'
+            : goalView
+              ? 'goals'
+              : view === 'timetable'
+                ? 'arrangements'
+                : 'statistics'
       }
       data-view={view}
     >
@@ -509,15 +512,14 @@ export function MobileApp() {
             )}
           </section>
         )}
-        {timeView && (
+        {(timeView || goalView) && (
           <TimeLog
-            page={timePage}
+            page={goalView ? 'goals' : timePage}
             onPageChange={(page) => {
-              setTimePage(page);
-              scroll.current?.scrollTo(0, 0);
+              navigate('timelog', page);
             }}
             initialDate={recordDate}
-            filter={recordFilter}
+            filter={timeView ? recordFilter : undefined}
           />
         )}
         {view === 'timetable' && (
@@ -622,6 +624,13 @@ export function MobileApp() {
               icon: 'schedule' as const,
               active: timeView,
               action: () => navigate('timelog', 'timeline'),
+            },
+            {
+              key: 'goals',
+              label: '目标',
+              icon: 'goals' as const,
+              active: goalView,
+              action: () => navigate('goals'),
             },
             {
               key: 'courses',
