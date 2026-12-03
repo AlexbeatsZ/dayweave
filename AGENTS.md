@@ -18,9 +18,11 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 - 网关源码已纳入 OMEN/ROG/Mac 三个独立 MCP/OAuth 命名空间及聚焦回归；本轮没有部署或重启网关，没有更改代理配置。
 
 - 本轮组件修复：共享 Modal 连续 surface/统一字段与操作尺寸，手机目标单列、分组无嵌套背景，活动图标与按钮无常驻深色块。colorSource/default/custom/system 与 themeColor 共享领域/API/同步；Android 动态系统角色，Mac/Windows 系统强调色，其他平台回退。
+- 2026-12-03 记录弹窗横向溢出已修正源码：桌面起止时间各占整行，共享编辑表单使用可收缩网格，手机保留两列时间摘要；本轮仅源码与隔离预览，安装版仍为 0.5.23。
 
 # Active Work
 
+- 记录弹窗横向溢出源码与隔离预览已验证，尚未打包交付；本轮 33 项相关浏览器通过，另 1 项桌面活动图库 `activity-mark` 边界回归在修改前源码同样失败，待独立修复。
 - 手机和平板已安装并启动新版；实体原生界面/系统色切换、前后台与自然同步仍待正常使用验收。0.5.22已验证两台 Android 的系统动态色资源读取，以及Mac/Windows正式包的系统强调色与自定义配色。
 - `codex/behavior-rule-goals` 中倒计时到期提醒仍是待审阅功能，未并入；只纳入其中独立、安全且已验证的网关改动。`feat/watch-bridge` 的旧手表原型已被现行 S4 实现取代，保留历史分支，不恢复旧页面。
 - Windows Shale 网页采集的实际解锁桌面、Android 前后台/冷启动、跨设备自然同步与 S4 实体交互尚需正常使用验收。浏览器和编译检查不能替代这些结果。

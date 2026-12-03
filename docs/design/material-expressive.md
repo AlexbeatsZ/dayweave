@@ -53,6 +53,8 @@ API OpenAPI 2.12.0 的 GET/PATCH /settings 与通用 CLI 支持相同字段；PA
 
 原 `Modal` 继续负责焦点恢复、Escape、Android 返回和嵌套对话框。原 TaskComposer、DateNavigator、TaskCheck、TimerPanel、Settings 均保留状态与保存路径。表现层改造不能削弱并发检查、错误保留草稿、计时 ID、无头 API 或实体拖动的规则。
 
+2026-12-03：共享 `.editor` 网格使用 `minmax(0, 1fr)`，标签和字段容器允许收缩，避免原生输入的 intrinsic width 撑开整份表单。记录起止时间在桌面弹窗上下排列，手机保留日期/时间摘要；内联新增标签单独设置宽度、内边距与边框，不能直接套用普通整行输入的尺寸。详见 `timelog-interface.md`；这些约束只修改表现，不改变时间精度、保存、API 或同步契约。
+
 ## 预览与验收
 
 1. `npm run dev:web`，本机开发入口 `http://127.0.0.1:5178/`。

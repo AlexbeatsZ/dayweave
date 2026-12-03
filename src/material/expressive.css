@@ -587,6 +587,12 @@ body {
 :root .app-dialog textarea {
   resize: vertical;
 }
+:root .app-dialog .tag-adder input {
+  width: 104px;
+  min-height: 48px;
+  padding: 12px;
+  border: 0;
+}
 :root .app-dialog .phone-task-title {
   font-size: 24px;
   line-height: 32px;
@@ -627,9 +633,11 @@ body {
 }
 :root .app-dialog .editor {
   padding: 8px 24px 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 :root .app-dialog .editor :is(label, .form-field) {
+  min-width: 0;
   font-size: 14px;
   line-height: 20px;
   gap: 8px;
@@ -679,6 +687,12 @@ body {
 :root dialog.editor-dialog {
   padding: 0;
   width: min(560px, calc(100% - 48px));
+}
+@media (min-width: 701px) {
+  :root .app-dialog .record-editor .form-columns {
+    /* Native datetime fields include seconds/milliseconds and need a full row. */
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 :root dialog.settings-modal {
   --dialog-surface: var(--md-sys-color-surface-container-low);
