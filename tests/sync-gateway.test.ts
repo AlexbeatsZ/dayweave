@@ -178,3 +178,139 @@ test('HTTPS gateway no longer exposes retired calendar account routes', async ()
     await new Promise<void>((resolve) => gateway.server.close(() => resolve()));
   }
 });
+
+test('HTTPS gateway gives OMEN Local Files a separate exact MCP and OAuth backend', async () => {
+  const backend = http.createServer((request, response) => {
+    response.end(JSON.stringify({ url: request.url, auth: request.headers.authorization }));
+  });
+  await new Promise<void>((resolve) => backend.listen(0, '127.0.0.1', resolve));
+  const omenFilesPort = (backend.address() as { port: number }).port;
+  const gateway = createGateway({ port: 0, omenFilesPort });
+  const address = await gateway.listen();
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    for (const [external, internal] of [
+      ['/omen-files/mcp', '/mcp'],
+      ['/omen-files/authorize?state=opaque', '/authorize?state=opaque'],
+      ['/omen-files/consent?request_id=opaque', '/consent?request_id=opaque'],
+      ['/omen-files/token', '/token'],
+      ['/omen-files/register', '/register'],
+      ['/omen-files/revoke', '/revoke'],
+      [
+        '/omen-files/.well-known/oauth-authorization-server',
+        '/.well-known/oauth-authorization-server',
+      ],
+      [
+        '/.well-known/oauth-authorization-server/omen-files',
+        '/.well-known/oauth-authorization-server',
+      ],
+      [
+        '/.well-known/oauth-protected-resource/omen-files/mcp',
+        '/.well-known/oauth-protected-resource/omen-files/mcp',
+      ],
+    ]) {
+      const reply = await fetch(base + external, {
+        headers: { authorization: 'Bearer test-token' },
+      });
+      assert.deepEqual(await reply.json(), { url: internal, auth: 'Bearer test-token' });
+    }
+    assert.equal((await fetch(base + '/omen-files/other')).status, 404);
+    assert.equal((await fetch(base + '/omen-files/mcp/extra')).status, 404);
+    assert.equal(
+      (await fetch(base + '/.well-known/oauth-protected-resource/omen-files')).status,
+      404,
+    );
+    // Reject declared oversized requests before sending their body. A streaming fetch can
+    // report ECONNRESET while writing after the gateway has already returned 413 and closed.
+    const oversized = await new Promise<number | undefined>((resolve, reject) => {
+      const request = http.request(
+        base + '/omen-files/mcp',
+        {
+          method: 'POST',
+          headers: { 'Content-Length': 1024 * 1024 + 1 },
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        },
+      );
+      request.on('error', reject);
+      request.end();
+    });
+    assert.equal(oversized, 413);
+  } finally {
+    gateway.server.closeAllConnections();
+    backend.closeAllConnections();
+    await Promise.all([
+      new Promise<void>((resolve) => gateway.server.close(() => resolve())),
+      new Promise<void>((resolve) => backend.close(() => resolve())),
+    ]);
+  }
+});
+
+test('HTTPS gateway keeps OMEN ROG and Mac MCP and OAuth on distinct exact backends', async () => {
+  const backends = ['omen', 'rog', 'mac'].map((machine) =>
+    http.createServer((request, response) => {
+      response.end(
+        JSON.stringify({ machine, url: request.url, auth: request.headers.authorization }),
+      );
+    }),
+  );
+  await Promise.all(
+    backends.map(
+      (server) => new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve)),
+    ),
+  );
+  const [omenFilesPort, rogFilesPort, macFilesPort] = backends.map(
+    (server) => (server.address() as { port: number }).port,
+  );
+  const gateway = createGateway({ port: 0, omenFilesPort, rogFilesPort, macFilesPort });
+  const address = await gateway.listen();
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    for (const machine of ['omen', 'rog', 'mac']) {
+      const namespace = `${machine}-files`;
+      for (const endpoint of ['mcp', 'authorize', 'token', 'register', 'revoke', 'consent']) {
+        const reply = await fetch(`${base}/${namespace}/${endpoint}?state=opaque`, {
+          headers: { authorization: 'Bearer test-token' },
+        });
+        assert.deepEqual(await reply.json(), {
+          machine,
+          url: `/${endpoint}?state=opaque`,
+          auth: 'Bearer test-token',
+        });
+      }
+      for (const [external, internal] of [
+        [
+          `/${namespace}/.well-known/oauth-authorization-server`,
+          '/.well-known/oauth-authorization-server',
+        ],
+        [
+          `/.well-known/oauth-authorization-server/${namespace}`,
+          '/.well-known/oauth-authorization-server',
+        ],
+        [
+          `/.well-known/oauth-protected-resource/${namespace}/mcp`,
+          `/.well-known/oauth-protected-resource/${namespace}/mcp`,
+        ],
+      ]) {
+        const reply = await fetch(base + external);
+        assert.deepEqual(await reply.json(), { machine, url: internal });
+      }
+      for (const route of [
+        `/${namespace}/other`,
+        `/${namespace}/mcp/extra`,
+        `/.well-known/oauth-protected-resource/${namespace}`,
+      ]) {
+        assert.equal((await fetch(base + route)).status, 404);
+      }
+    }
+  } finally {
+    for (const server of [gateway.server, ...backends]) server.closeAllConnections();
+    await Promise.all(
+      [gateway.server, ...backends].map(
+        (server) => new Promise<void>((resolve) => server.close(() => resolve())),
+      ),
+    );
+  }
+});

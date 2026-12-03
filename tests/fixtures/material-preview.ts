@@ -114,6 +114,7 @@ export function materialPreviewState(theme: 'light' | 'dark' = 'light') {
       id: 'archived-goal',
       kind: 'manual',
       name: '出门前整理好桌面',
+      description: '已经养成的习惯放在完成中，需要时可以恢复。',
       checks: {},
       period: 'day',
       group: '已养成的习惯',
@@ -123,6 +124,7 @@ export function materialPreviewState(theme: 'light' | 'dark' = 'light') {
     {
       id: 'study-goal',
       name: '留两小时给学习',
+      description: '给重要的知识留出完整时间，把具体练习记录在这里。',
       rules: [{ activities: ['study'], tags: [], excludeTags: [] }],
       period: 'day',
       comparison: 'atLeast',

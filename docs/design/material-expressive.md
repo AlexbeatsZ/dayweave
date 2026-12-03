@@ -1,4 +1,4 @@
-# Material 3 Expressive 前端试验
+# Pixel / Material 3 Expressive 设计
 
 2026-11-26，分支 `codex/material-3-expressive`，基于客户端 0.5.20 / Server 0.2.17。用户要求先看预览，再决定构建。本分支只修改共享前端表现，复用同一 store 和领域实现。2026-12-02 排序纠正同步覆盖共享领域与无头查询：删除日期/难度排序参数与优先级写入，OpenAPI 源码为 2.10.0，持久化与同步格式不变。
 
@@ -14,7 +14,7 @@
 | 导航、surface、shape、type | https://m3.material.io/；navigation rail/bar、tabs、FAB、dialogs、lists 的规范                                          | `src/material/expressive.css`，原组件继续拥有 DOM、焦点和业务                                      |
 | 动效                       | https://m3.material.io/styles/motion/overview/specs；Expressive fast spatial ζ=.6 / k=800；fast effects ζ=1 / k=3800    | `@kyralabs/m3e-motion` 1.8.0 的 `springToLinear`，位移与透明度分别动画，不将弹性曲线用于透明度     |
 | 加载                       | https://developer.android.com/develop/ui/compose/components/loading-indicator；Compose 七形状插值、旋转与弹簧的社区移植 | `@kyralabs/m3e-react` / `m3e-css` 1.8.0。社区项目：https://github.com/kyra-labs/m3exp-web          |
-| 图标                       | Google Material Symbols Rounded，Apache-2.0                                                                             | 五个原始本地 SVG（含目标的 track_changes），`MaterialSymbol` 用于主要导航；领域内现有图标继续沿用                            |
+| 图标                       | Google Material Symbols Rounded，Apache-2.0                                                                             | 五个原始本地 SVG（含目标的 track_changes），`MaterialSymbol` 用于主要导航；领域内现有图标继续沿用  |
 | 字体                       | Google Roboto Flex，SIL OFL 1.1                                                                                         | Fontsource 5.3.0 本地 Latin variable font；中文回退 Noto Sans SC / 苹方 / 微软雅黑，不访问远端字体 |
 
 颜色并非手写两组“近似”主题：浅色与深色角色均由 Google 库生成。关键浅色为 primary `#3f5f90`、primary-container `#d6e3ff`、surface `#f9f9ff`、surface-container `#ededf4`、on-surface `#191c20`、tertiary-container `#f8d8fe`。运行 `npm run theme:generate` 可重现角色与弹簧 CSS；生成物保留在 Git，因此 renderer 不需要运行颜色生成算法。`public/appearance.js` 的启动背景与同一 surface 匹配，有测试防止初始主题闪烁。
@@ -42,7 +42,7 @@
 ## 预览与验收
 
 1. `npm run dev:web`，本机开发入口 `http://127.0.0.1:5178/`。
-2. 本机 `PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/playwright" npm run preview:material`。使用 `tests/fixtures/material-preview.ts` 的固定日期与合成数据，在私有浏览器 context 生成桌面/手机、浅/深色 22 张图（含目标进行/完成的桌面和手机预览），保存在忽略目录 `.local/preview/material-expressive/`。不读安装中的 profile，不连中心，不在应用中加入 demo 持久化入口。
+2. 本机 `PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/playwright" npm run preview:material`。使用 `tests/fixtures/material-preview.ts` 的固定日期与合成数据，在私有浏览器 context 生成桌面/手机、浅/深色 26 张图（含目标进行/完成及标题/介绍编辑器），保存在忽略目录 `.local/preview/material-expressive/`。不读安装中的 profile，不连中心，不在应用中加入 demo 持久化入口。
 3. `npm run check`、`npm test`、`PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/playwright" npx playwright test tests/e2e/material-expressive.spec.ts tests/e2e/desktop.spec.ts tests/e2e/phone.spec.ts tests/e2e/usage-settings.spec.ts tests/e2e/sync-settings.spec.ts`。
 
-原 desktop regression 的截图也放入 `.local/preview/material-expressive/regression`，不再写旧版本号的 release 子目录。测试只验证浏览器预览，不能代替实际 Android / Electron / 三端打包与设备体验。用户审阅前不运行构建、不发版、不安装；客户端与中心版本均维持 0.5.20 / 0.2.17。
+原 desktop regression 的截图也放入 `.local/preview/material-expressive/regression`，不再写旧版本号的 release 子目录。测试只验证浏览器预览，不能代替实际 Android / Electron / 三端打包与设备体验。Pixel 主体设计已由用户确认并合入 main。本轮新目标界面仍先提供预览，未打包、发版或安装；客户端/服务器版本元数据沿用 0.5.21 / 0.2.18。
