@@ -10,8 +10,9 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 - 目标标题 `name` 与多行介绍 `description` 分开，介绍最多 10000 字符。新增 `kind: experience`，没有周期、进度或判定；不进入上期统计、热力图与脚本数据。归档使用既有 `archived`，进入完成并可恢复，编辑不会自动恢复；当期达标不自动归档。完成页无新增、计数或勾选。目标页底部说明已移除。
 - 任务只按手动 `order` 排列；优先级编辑/周视图标签/排序及日期、难度排序已移除。旧 priority 仅兼容读取/同步，POST/PATCH 不接受。完成状态与置顶分组保留。
 - OpenAPI 为 2.12.0，状态 JSON 版本 2、业务同步协议 3。经验类型要求中心与所有客户端配套升级；本轮已按用户授权先中心后客户端完成升级，没有改写生产业务内容。
-- 当前 274 项 Node、完整类型/格式检查、28 项相关浏览器和 4 项主题/活动补充流程通过；Android 编译/lint/28 项 JVM、Mac 与 Windows 各8项中心集成、CLI、桌面/API/托盘、Windows portable 通过。32 张隔离预览含默认/自定义浅深色。
-- 2026-12-02 客户端 0.5.22/code44、Server 0.2.19 已发布并原位安装 Mac、OMEN、ROG 桌面、Redmi K70、小米平板 6 Pro 和原中心。Mac（固定证书）和 OMEN 已恢复托盘并 connected/synced，ROG 桌面保持关闭；两台 Android 沿用原签名，UID/首次安装时间/组件绑定保持。Release v0.5.22 为 latest，server-v0.2.19 独立发布。
+- 0.5.22 业务整合验收：274 项 Node、完整类型/格式、28 项相关浏览器和 4 项主题/活动补充流程通过；Android 编译/lint/28 项 JVM、Mac 与 Windows 各8项中心集成、CLI、桌面/API/托盘、Windows portable 通过。32 张隔离预览含默认/自定义浅深色。
+- 2026-12-03 客户端 0.5.23/code45 已发布并原位安装 Mac、OMEN、ROG 桌面、Redmi K70、小米平板 6 Pro；Server 0.2.19 不变。Mac（固定证书）和 OMEN 已恢复托盘并 connected/synced，ROG 桌面保持关闭；两台 Android 沿用原签名，UID/首次安装时间/组件绑定保持。Release v0.5.23 为 latest，11项资产名称/大小/上传状态核对通过；server-v0.2.19 独立发布。
+- 0.5.23 加载指示器去掉 contained 有色圆形底，仅显示主题 primary 图案。4项相关浏览器（含6种启动配色）、完整类型/格式、Web/Electron构建、Android release/lint/JVM、Mac固定证书和正式包API冒烟、Windows构建/collector/portable通过。
 - 原 DayweaveHub 已升级 Server 0.2.19（PID32140，Session0），保留原 profile、hubId、7配对/密钥/令牌与全部任务/记录/目标 ID；桌面安装后中心PID不变。同步入口保持 Tailscale 优先、原 Sakura HTTPS 次之。
 - S4 独立快应用 0.2.3/code5 已发布安装，保持原圆形图标；GB 保持清醒桥已收到 ready/executed，实际振感仍待用户确认。当前 `watch/vela` 与共享协议是唯一实现，旧原型分支不覆盖它。
 - 网关源码已纳入 OMEN/ROG/Mac 三个独立 MCP/OAuth 命名空间及聚焦回归；本轮没有部署或重启网关，没有更改代理配置。
@@ -20,8 +21,7 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 
 # Active Work
 
-- 2026-12-03 加载动画去掉 contained 圆形有色底，只保留主题 primary 图案；4项相关浏览器流程（含6种启动配色）与完整类型通过。客户端0.5.23/code45补丁正在构建交付，Server0.2.19不变，完成状态以月日志为准。
-- 手机和平板已安装并启动新版，但本轮都处于锁屏；解锁后原生界面/系统色切换与自然同步仍待正常使用验收。两台 Android 的系统动态色资源读取成功，Mac/Windows 正式包的系统强调色与自定义配色已在隔离 profile 实测。
+- 手机和平板已安装并启动新版；实体原生界面/系统色切换、前后台与自然同步仍待正常使用验收。0.5.22已验证两台 Android 的系统动态色资源读取，以及Mac/Windows正式包的系统强调色与自定义配色。
 - `codex/behavior-rule-goals` 中倒计时到期提醒仍是待审阅功能，未并入；只纳入其中独立、安全且已验证的网关改动。`feat/watch-bridge` 的旧手表原型已被现行 S4 实现取代，保留历史分支，不恢复旧页面。
 - Windows Shale 网页采集的实际解锁桌面、Android 前后台/冷启动、跨设备自然同步与 S4 实体交互尚需正常使用验收。浏览器和编译检查不能替代这些结果。
 - 原中心整机重启恢复、长期日历订阅刷新和自然备份轮换仍按各运维日志继续核对，不重跑首次迁移/网关切换脚本。
