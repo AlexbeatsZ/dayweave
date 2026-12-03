@@ -6,6 +6,8 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 
 # Current State
 
+- 2026-11-27 桌面 0.5.21 已发布并原位更新 Mac/OMEN/ROG，配套 Shale 0.1.106。浏览器网址开关开启时采集 Shale 前台网页的标题、网址和时长。Mac 安装后隔离 API 回读通过，保留采集设置和辅助功能权限，重新连接原中心。OMEN 原托盘恢复、UIA 专项通过，锁屏时暂停观察。ROG 桌面保持原关闭状态。详见 docs/log/2026-11.md。
+
 - 2026-12-02 目标生命周期（源码）：目标页分为进行/完成，archived 控制归档/恢复，编辑保留归档状态；当期达标不自动归档。新增无周期、无判定的 experience 多行文本，排除热力图/上期统计/脚本数据，移除页底说明。OpenAPI 2.11.0；268 项 Node 与 19 项相关浏览器流程通过，真实 API/CLI 和同步/delta/落盘已验收。Pixel / M3 设计已获用户确认采用，待本轮完成主分支整合与工作区审查。新类型需先升级中心再更新客户端；尚未部署。
 
 - 2026-12-02 目标独立页面（源码）：共享主导航顺序为待办/记录/目标/安排/统计，手机五等宽底栏、桌面常驻侧栏；记录只保留时间线/计时。目标复用原卡片/编辑/事务/接口，独立页不显示记录筛选和并行计时处理区，全局计时栏保留。24 项目标领域/API 测试及 18 项相关浏览器流程通过，18 张隔离预览已刷新（含 phone-goals-light/dark.png）。排除既有手表 JS 声明错误后前端/Electron 类型通过；完整检查仍受原 TS7016 阻挡。仍为 Material 预览分支，未构建、发版或安装。
@@ -124,6 +126,8 @@ Ship 时织 / Dayweave: unified Clearlist tasks, Open Timelog records/goals, tim
 - Validation: 102 Node tests, all 56 browser workflows (10 Fudan refresh cases), 13 Android JVM checks, isolated Electron Fudan capture, desktop persistence/recovery and UI/API smoke pass. Web/Electron production builds pass with the existing chunk-size warning. No true-account or physical-device acceptance was performed.
 
 # Active Work
+
+- Shale 网页采集的 Windows 安装后未解锁桌面实测待补。OMEN 断开的 Session1 中，正式 Shale 包配合采集器 UIA 函数可读取标题与网址，移除标记后无页面；完整采集器联调按锁屏规则停止。
 
 - 2026-11-26 用户已审阅手表圆形图标并授权部署；手表端0.2.1/code3构建成功，已通过K70/Gadgetbridge安装到S4，手表回报安装完成并刷新13个快应用列表。包内沿用绿色图案/白色圆板/浅色边缘/透明四角，图标目测仍待用户确认；`node scripts/make-watch-icon.mjs`可复现。防睡懒觉周规则归Gadgetbridge S4「保持清醒」，本轮不改Dayweave中心/API或桌面前端。
 
