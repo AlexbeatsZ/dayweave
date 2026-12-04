@@ -185,7 +185,7 @@ test('HTTPS gateway gives OMEN Local Files a separate exact MCP and OAuth backen
   });
   await new Promise<void>((resolve) => backend.listen(0, '127.0.0.1', resolve));
   const omenFilesPort = (backend.address() as { port: number }).port;
-  const gateway = createGateway({ port: 0, omenFilesPort });
+  const gateway = createGateway({ port: 0, omenFilesPort, localToolsAuthPort: omenFilesPort });
   const address = await gateway.listen();
   const base = `http://127.0.0.1:${address.port}`;
   try {
@@ -248,7 +248,7 @@ test('HTTPS gateway gives OMEN Local Files a separate exact MCP and OAuth backen
   }
 });
 
-test('HTTPS gateway keeps OMEN ROG and Mac MCP and OAuth on distinct exact backends', async () => {
+test('HTTPS gateway separates native host MCP from the shared ROG OAuth authority', async () => {
   const backends = ['omen', 'rog', 'mac'].map((machine) =>
     http.createServer((request, response) => {
       response.end(
@@ -275,7 +275,7 @@ test('HTTPS gateway keeps OMEN ROG and Mac MCP and OAuth on distinct exact backe
           headers: { authorization: 'Bearer test-token' },
         });
         assert.deepEqual(await reply.json(), {
-          machine,
+          machine: endpoint === 'mcp' ? machine : 'rog',
           url: `/${endpoint}?state=opaque`,
           auth: 'Bearer test-token',
         });
@@ -295,7 +295,7 @@ test('HTTPS gateway keeps OMEN ROG and Mac MCP and OAuth on distinct exact backe
         ],
       ]) {
         const reply = await fetch(base + external);
-        assert.deepEqual(await reply.json(), { machine, url: internal });
+        assert.deepEqual(await reply.json(), { machine: 'rog', url: internal });
       }
       for (const route of [
         `/${namespace}/other`,
@@ -305,6 +305,25 @@ test('HTTPS gateway keeps OMEN ROG and Mac MCP and OAuth on distinct exact backe
         assert.equal((await fetch(base + route)).status, 404);
       }
     }
+    const introspection = await fetch(base + '/omen-files/introspect', {
+      method: 'POST',
+      headers: { authorization: 'Basic private-host-credential' },
+      body: 'token=opaque',
+    });
+    assert.deepEqual(await introspection.json(), {
+      machine: 'rog',
+      url: '/introspect',
+      auth: 'Basic private-host-credential',
+    });
+    for (const machine of ['rog', 'mac'])
+      assert.equal((await fetch(`${base}/${machine}-files/introspect`)).status, 404);
+    // Losing OMEN must not take ROG, Mac or the common login with it.
+    backends[0].closeAllConnections();
+    await new Promise<void>((resolve) => backends[0].close(() => resolve()));
+    assert.equal((await fetch(base + '/omen-files/mcp')).status, 502);
+    assert.equal((await fetch(base + '/rog-files/mcp')).status, 200);
+    assert.equal((await fetch(base + '/mac-files/mcp')).status, 200);
+    assert.equal((await fetch(base + '/omen-files/token')).status, 200);
   } finally {
     for (const server of [gateway.server, ...backends]) server.closeAllConnections();
     await Promise.all(

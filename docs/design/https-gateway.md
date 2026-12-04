@@ -1,5 +1,15 @@
 # ROG 公网同步入口
 
+## 2026-12-03 Gemini 原生设备分工与公共授权
+
+Gemini三机MCP由目标设备各自常驻，公网精确`/omen-files/mcp`、`/rog-files/mcp`、`/mac-files/mcp`仍分别转发至ROG回环18784/18785/18786；OMEN/Mac仅将自己的原生服务反向转发到相应回环端口，ROG18785为本机服务。所有三命名空间的OAuth和发现路由统一直达ROG18785的授权所有者，历史canonical `/omen-files/mcp` issuer/resource与原Google客户端/授权保留。该路径名称不再代表授权库物理位于OMEN。
+
+新增且仅新增精确`POST /omen-files/introspect`转发`18785/introspect`，由授权服务实施RFC7662客户端认证与token校验；其他命名空间没有该路由。网关继续只转发，不拥有客户端密钥、OAuth数据库或工具权限。远程transport通过SDK TokenVerifier校验且无授权缓存，撤销即时生效。各原生服务工具目录仍独立；OAuth/发现不经由OMEN，即使OMEN服务停机，ROG和Mac仍可独立使用其本机工具。
+
+源码配置增加可选localToolsAuthPort（默认ROG端口），MCP端口不变。6项路由测试包括OMEN后端停止后ROG/Mac MCP及共同token路由仍通；2项新增相关测试还在现场兼容路由保留的实际部署模块通过。生产只修改Gemini认证路由，保留现有任务/共享包装器参数及现场旧calendar兼容分支，未变更TLS、代理、隧道或其他中心配置。OMEN/ROG真实公网原生hostname/规则/13工具/匿名及撤销401通过，Mac不可达未部署，不能将发现200计作Mac验收。
+
+复用其他项目代码时重新审查本设计及gemini-local-tools的docs/design/host-connectors.md，勿复制旧的“全部后端在OMEN”假设。
+
 ## Vultr 标准 HTTPS 443 日历入口
 
 2026-11-16 新增 `https://45.77.68.130/dayweave` 作为日历订阅中心基址。该入口仅处理上述精确只读 ICS 路径，不是客户端业务同步地址。原 Sakura 63573 网关与已有 Google/Apple 链接保持可用；Outlook 从 Web 订阅已添加成功。更换入口同时改变了公网节点与端口，不能据此断言原故障只由端口造成。

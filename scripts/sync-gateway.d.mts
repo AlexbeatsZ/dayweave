@@ -9,6 +9,7 @@ export function createGateway(options?: {
   omenFilesPort?: number;
   rogFilesPort?: number;
   macFilesPort?: number;
+  localToolsAuthPort?: number;
 }): {
   server: Server;
   listen(): Promise<AddressInfo>;

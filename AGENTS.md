@@ -16,6 +16,7 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 - 原 DayweaveHub 已升级 Server 0.2.19（PID32140，Session0），保留原 profile、hubId、7配对/密钥/令牌与全部任务/记录/目标 ID；桌面安装后中心PID不变。同步入口保持 Tailscale 优先、原 Sakura HTTPS 次之。
 - S4 独立快应用 0.2.3/code5 已发布安装，保持原圆形图标；GB 保持清醒桥已收到 ready/executed，实际振感仍待用户确认。当前 `watch/vela` 与共享协议是唯一实现，旧原型分支不覆盖它。
 - 网关源码已纳入 OMEN/ROG/Mac 三个独立 MCP/OAuth 命名空间及聚焦回归；本轮没有部署或重启网关，没有更改代理配置。
+- 2026-12-03 独立网关0.1.4维护：三机原生MCP仍分别18784/18785/18786，所有Gemini OAuth/发现及唯一canonical introspection路由直接到ROG18785。ROG共享OAuth库接替OMEN，已停OMEN服务验证ROG真实调用/登录正常。仅重启原网关进程，原SYSTEM任务/包装器与现场兼容路由保留；Mac原生服务尚待设备连通部署。未修改客户端版本、中心、代理或全局环境。
 
 - 本轮组件修复：共享 Modal 连续 surface/统一字段与操作尺寸，手机目标单列、分组无嵌套背景，活动图标与按钮无常驻深色块。colorSource/default/custom/system 与 themeColor 共享领域/API/同步；Android 动态系统角色，Mac/Windows 系统强调色，其他平台回退。
 - 2026-12-03 记录弹窗横向溢出已修正源码：桌面起止时间各占整行，共享编辑表单使用可收缩网格，手机保留两列时间摘要；本轮仅源码与隔离预览，安装版仍为 0.5.23。

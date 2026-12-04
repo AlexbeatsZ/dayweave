@@ -36,6 +36,8 @@ const decisionRoutes = oauthRoutes('ai-decision');
 const localToolRoutes = new Map(
   ['omen', 'rog', 'mac'].map((machine) => [`${machine}-files`, oauthRoutes(`${machine}-files`)]),
 );
+// Client-authenticated token introspection belongs only to the common authority.
+localToolRoutes.get('omen-files').set('/omen-files/introspect', '/introspect');
 const hopHeaders = new Set([
   'connection',
   'keep-alive',
@@ -68,6 +70,7 @@ export function createGateway({
   omenFilesPort = 18784,
   rogFilesPort = 18785,
   macFilesPort = 18786,
+  localToolsAuthPort = rogFilesPort,
 } = {}) {
   for (const value of [
     port,
@@ -77,6 +80,7 @@ export function createGateway({
     omenFilesPort,
     rogFilesPort,
     macFilesPort,
+    localToolsAuthPort,
   ])
     if (!Number.isInteger(value) || value < 0 || value > 65535)
       throw new Error('Invalid loopback port');
@@ -108,7 +112,11 @@ export function createGateway({
     if (Number(request.headers['content-length'] ?? 0) > limit) return reject(413);
     const headers =
       automatic && !calendar ? { 'Content-Type': 'application/json' } : headersFor(request.headers);
-    const mcpUpstream = filePath ? localToolPorts.get(fileNamespace) : mcpPort;
+    const mcpUpstream = filePath
+      ? filePath === '/mcp'
+        ? localToolPorts.get(fileNamespace)
+        : localToolsAuthPort
+      : mcpPort;
     const upstreamPort = automatic ? syncPort : mcpPath ? mcpUpstream : subscriptionPort;
     const upstream = http.request(
       {
