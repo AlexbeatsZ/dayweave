@@ -11,7 +11,7 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 - 任务只按手动 `order` 排列；优先级编辑/周视图标签/排序及日期、难度排序已移除。旧 priority 仅兼容读取/同步，POST/PATCH 不接受。完成状态与置顶分组保留。
 - OpenAPI 为 2.12.0，状态 JSON 版本 2、业务同步协议 3。经验类型要求中心与所有客户端配套升级；本轮已按用户授权先中心后客户端完成升级，没有改写生产业务内容。
 - 0.5.22 业务整合验收：274 项 Node、完整类型/格式、28 项相关浏览器和 4 项主题/活动补充流程通过；Android 编译/lint/28 项 JVM、Mac 与 Windows 各8项中心集成、CLI、桌面/API/托盘、Windows portable 通过。32 张隔离预览含默认/自定义浅深色。
-- 2026-12-03 客户端 0.5.23/code45 已发布并原位安装 Mac、OMEN、ROG 桌面、Redmi K70、小米平板 6 Pro；Server 0.2.19 不变。Mac（固定证书）和 OMEN 已恢复托盘并 connected/synced，ROG 桌面保持关闭；两台 Android 沿用原签名，UID/首次安装时间/组件绑定保持。Release v0.5.23 为 latest，11项资产名称/大小/上传状态核对通过；server-v0.2.19 独立发布。
+- 2026-12-05 客户端 0.5.24/code46 已发布并原位安装 Mac、OMEN、ROG 桌面、Redmi K70、小米平板 6 Pro；Server 0.2.19/PID32140 不变。Mac（固定证书）和 OMEN 已恢复托盘并 connected/synced，ROG 桌面保持关闭；两台 Android 沿用原签名，UID/首次安装时间/组件绑定保持。Release v0.5.24 为 latest，11项资产名称/大小/上传状态核对通过；server-v0.2.19 独立发布。
 - 0.5.23 加载指示器去掉 contained 有色圆形底，仅显示主题 primary 图案。4项相关浏览器（含6种启动配色）、完整类型/格式、Web/Electron构建、Android release/lint/JVM、Mac固定证书和正式包API冒烟、Windows构建/collector/portable通过。
 - 原 DayweaveHub 已升级 Server 0.2.19（PID32140，Session0），保留原 profile、hubId、7配对/密钥/令牌与全部任务/记录/目标 ID；桌面安装后中心PID不变。同步入口保持 Tailscale 优先、原 Sakura HTTPS 次之。
 - S4 独立快应用 0.2.3/code5 已发布安装，保持原圆形图标；GB 保持清醒桥已收到 ready/executed，实际振感仍待用户确认。当前 `watch/vela` 与共享协议是唯一实现，旧原型分支不覆盖它。
@@ -19,11 +19,11 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 - 2026-12-03 独立网关0.1.4维护：三机原生MCP仍分别18784/18785/18786，所有Gemini OAuth/发现及唯一canonical introspection路由直接到ROG18785。ROG共享OAuth库接替OMEN，已停OMEN服务验证ROG真实调用/登录正常。仅重启原网关进程，原SYSTEM任务/包装器与现场兼容路由保留；Mac原生服务尚待设备连通部署。未修改客户端版本、中心、代理或全局环境。
 
 - 本轮组件修复：共享 Modal 连续 surface/统一字段与操作尺寸，手机目标单列、分组无嵌套背景，活动图标与按钮无常驻深色块。colorSource/default/custom/system 与 themeColor 共享领域/API/同步；Android 动态系统角色，Mac/Windows 系统强调色，其他平台回退。
-- 2026-12-03 记录弹窗横向溢出已修正源码：桌面起止时间各占整行，共享编辑表单使用可收缩网格，手机保留两列时间摘要；本轮仅源码与隔离预览，安装版仍为 0.5.23。
+- 记录弹窗横向溢出已随 0.5.24 交付：桌面起止时间各占整行，共享编辑表单使用可收缩网格，手机保留两列时间摘要。274项Node、完整类型/格式、浅深主题布局回归、Mac正式包API/UI与固定签名、Android release/lint/28项JVM、Windows portable及无头CLI通过。
 
 # Active Work
 
-- 2026-12-05 用户已审阅记录弹窗修复并明确要求安装部署，正在构建客户端 0.5.24/code46；原 33 项相关浏览器通过，另 1 项桌面活动图库 `activity-mark` 边界回归在修改前源码同样失败，待独立修复。
+- 既有桌面活动图库 `activity-mark` 边界回归在记录弹窗修改前源码同样失败，待独立修复；原相关浏览器另33项通过，不将其表述为全量通过。
 - 手机和平板已安装并启动新版；实体原生界面/系统色切换、前后台与自然同步仍待正常使用验收。0.5.22已验证两台 Android 的系统动态色资源读取，以及Mac/Windows正式包的系统强调色与自定义配色。
 - `codex/behavior-rule-goals` 中倒计时到期提醒仍是待审阅功能，未并入；只纳入其中独立、安全且已验证的网关改动。`feat/watch-bridge` 的旧手表原型已被现行 S4 实现取代，保留历史分支，不恢复旧页面。
 - Windows Shale 网页采集的实际解锁桌面、Android 前后台/冷启动、跨设备自然同步与 S4 实体交互尚需正常使用验收。浏览器和编译检查不能替代这些结果。
