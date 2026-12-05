@@ -326,7 +326,7 @@ test('each activity group can create with its nature; touch hold opens before re
   await expect(page.locator('.activity-group')).toHaveCount(3);
   for (const group of await page.locator('.activity-group').all())
     await expect(group.locator('.activity-grid > :last-child')).toHaveClass('activity-create');
-  await page.screenshot({ path: 'release/activity-interactions-preview/phone-activities.png' });
+  await page.screenshot({ path: '.local/preview/activity-gallery/phone-activities.png' });
   const activity = page.getByRole('button', { name: '开始 学习', exact: true });
   const box = (await activity.boundingBox())!;
   const touch = await page.context().newCDPSession(page);
@@ -342,7 +342,7 @@ test('each activity group can create with its nature; touch hold opens before re
   expect((await stored(page)).timelog.timer).toBeNull();
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(edit).toBeVisible();
-  await page.screenshot({ path: 'release/activity-interactions-preview/phone-edit-activity.png' });
+  await page.screenshot({ path: '.local/preview/activity-gallery/phone-edit-activity.png' });
   expect((await stored(page)).timelog.timer).toBeNull();
   await edit.getByLabel('活动名称', { exact: true }).fill('学习与复习');
   await edit.getByRole('button', { name: '保存', exact: true }).click();
@@ -372,11 +372,11 @@ test('each activity group can create with its nature; touch hold opens before re
   await expect(page.locator('.timer-presets')).toBeVisible();
   await page.clock.setFixedTime(NOW + 780000);
   await expect(page.getByLabel('计时时长')).toHaveText('00:13:00');
-  await page.screenshot({ path: 'release/activity-interactions-preview/phone-running.png' });
+  await page.screenshot({ path: '.local/preview/activity-gallery/phone-running.png' });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.screenshot({ path: 'release/activity-interactions-preview/desktop-running.png' });
+  await page.screenshot({ path: '.local/preview/activity-gallery/desktop-running.png' });
   await page.getByRole('button', { name: '取消', exact: true }).click();
-  await page.screenshot({ path: 'release/activity-interactions-preview/desktop-activities.png' });
+  await page.screenshot({ path: '.local/preview/activity-gallery/desktop-activities.png' });
 });
 
 for (const distance of [10, 30]) {
@@ -421,8 +421,8 @@ test.describe('desktop activity controls', () => {
     await expect(editButton).toBeVisible();
     await expect(editButton).toHaveCSS('opacity', '1');
     await activity.hover();
-    await mkdir('release/activity-interactions-preview', { recursive: true });
-    await page.screenshot({ path: 'release/activity-interactions-preview/desktop-pointer.png' });
+    await mkdir('.local/preview/activity-gallery', { recursive: true });
+    await page.screenshot({ path: '.local/preview/activity-gallery/desktop-pointer.png' });
     await editButton.click();
     const editor = page.getByRole('dialog', { name: '编辑活动', exact: true });
     await expect(editor).toBeVisible();
@@ -629,7 +629,7 @@ test('phone activity gallery keeps all group actions in bounds at narrow widths'
   page,
 }) => {
   await seed(page);
-  await mkdir('release/activity-interactions-preview', { recursive: true });
+  await mkdir('.local/preview/activity-gallery', { recursive: true });
   for (const width of [360, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     await checkGalleryBounds(page);
