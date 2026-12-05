@@ -26,6 +26,13 @@ test('Material surfaces, icons and task editing fit 360–1440px without loading
     });
     await expect(nav.locator('.material-symbol svg')).toHaveCount(5);
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    const brand = page.locator('.app-brand');
+    await expect(brand.locator('img, svg')).toHaveCount(0);
+    if (width > 700) {
+      await expect(brand).toBeVisible();
+      await expect(brand.locator('strong')).toHaveText('时织');
+      await expect(brand.locator('small')).toHaveText('Dayweave');
+    } else await expect(brand).toBeHidden();
     await expect(page.locator('.phone-section-heading select')).toHaveCount(0);
     const button = await page.getByRole('button', { name: '新建任务', exact: true }).boundingBox();
     expect(button!.height).toBeGreaterThanOrEqual(48);

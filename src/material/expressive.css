@@ -760,32 +760,6 @@ body {
     gap: 4px;
     background: transparent;
   }
-  :root .material-expressive .app-brand {
-    height: 100px;
-    padding: 16px 16px 20px;
-    gap: 12px;
-  }
-  :root .material-expressive .app-brand-mark {
-    border: 0;
-    width: 44px;
-    height: 44px;
-    border-radius: 16px;
-    background: transparent;
-    overflow: hidden;
-  }
-  :root .material-expressive .app-brand-mark img {
-    width: 44px;
-    height: 44px;
-  }
-  :root .material-expressive .app-brand strong {
-    font-size: 24px;
-    font-weight: 550;
-    letter-spacing: -1px;
-  }
-  :root .material-expressive .app-brand small {
-    font-size: 11px;
-    letter-spacing: 2px;
-  }
   :root .material-expressive .app-nav > button {
     gap: 12px;
     min-height: 56px;
@@ -879,12 +853,6 @@ body {
   :root .material-expressive.desktop-shell {
     --desktop-sidebar-width: 232px;
     --desktop-gutter: 24px;
-  }
-  :root .material-expressive .app-brand {
-    padding-inline: 8px;
-  }
-  :root .material-expressive .app-brand strong {
-    font-size: 22px;
   }
   :root .material-expressive .phone-sidebar-row {
     flex-wrap: nowrap;

@@ -622,13 +622,10 @@ export function MobileApp() {
       )}
       <div className="app-navigation">
         <nav className="phone-nav app-nav" aria-label={phone ? '手机底部导航' : '主导航'}>
-          <div className="app-brand" aria-label="Dayweave">
-            <span className="app-brand-mark">
-              <img src="./icon.svg" width="40" height="40" alt="" />
-            </span>
+          <div className="app-brand" aria-label="时织 Dayweave">
             <div>
-              <strong>Dayweave</strong>
-              <small>时织</small>
+              <strong>时织</strong>
+              <small>Dayweave</small>
             </div>
           </div>
           {[

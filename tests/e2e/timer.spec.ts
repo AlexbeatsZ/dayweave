@@ -322,7 +322,7 @@ test('each activity group can create with its nature; touch hold opens before re
   await expect(page.getByRole('button', { name: '管理活动', exact: true })).toHaveCount(0);
   await expect(page.locator('.timer-presets')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '调整起止时间', exact: true })).toHaveCount(0);
-  await mkdir('release/activity-interactions-preview', { recursive: true });
+  await mkdir('.local/preview/activity-gallery', { recursive: true });
   await expect(page.locator('.activity-group')).toHaveCount(3);
   for (const group of await page.locator('.activity-group').all())
     await expect(group.locator('.activity-grid > :last-child')).toHaveClass('activity-create');
@@ -439,6 +439,8 @@ test.describe('desktop activity controls', () => {
     await activity.press('Shift+F10');
     await expect(editor).toBeVisible();
     await back(page);
+    await expect(editor).toHaveCount(0);
+    await expect(activity).toBeFocused();
     await activity.press('Tab');
     await expect(editButton).toBeFocused();
     await editButton.press('Enter');
@@ -633,28 +635,37 @@ test('phone activity gallery keeps all group actions in bounds at narrow widths'
     await checkGalleryBounds(page);
     await expect(page.getByRole('button', { name: '编辑 学习', exact: true })).toBeHidden();
     await page.screenshot({
-      path: 'release/activity-interactions-preview/phone-' + width + '.png',
+      path: '.local/preview/activity-gallery/phone-' + width + '.png',
     });
   }
 });
 
 test.describe('desktop gallery sizing', () => {
   test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
-  test('fine-pointer editing stays visible and in bounds in narrow and wide windows', async ({
-    page,
-  }) => {
-    await seed(page);
-    await mkdir('release/activity-interactions-preview', { recursive: true });
-    for (const width of [900, 1280, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      await checkGalleryBounds(page);
-      await expect(page.getByRole('button', { name: '编辑 学习', exact: true })).toHaveCSS(
-        'opacity',
-        '1',
-      );
-      await page.screenshot({
-        path: 'release/activity-interactions-preview/desktop-' + width + '.png',
+  for (const theme of ['light', 'dark'] as const)
+    test(`fine-pointer editing stays visible and in bounds in narrow and wide windows in ${theme}`, async ({
+      page,
+    }) => {
+      await seed(page, (state) => {
+        state.settings.theme = theme;
       });
-    }
-  });
+      await mkdir('.local/preview/activity-gallery', { recursive: true });
+      for (const width of [701, 768, 900, 1100, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await checkGalleryBounds(page);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await expect(page.getByRole('button', { name: '编辑 学习', exact: true })).toHaveCSS(
+          'opacity',
+          '1',
+        );
+        await page.screenshot({
+          path: `.local/preview/activity-gallery/desktop-${theme}-${width}.png`,
+        });
+      }
+      await page
+        .locator('.app-brand')
+        .screenshot({ path: `.local/preview/activity-gallery/sidebar-${theme}.png` });
+    });
 });

@@ -49,16 +49,6 @@
     padding: 18px 8px 12px;
     flex-shrink: 0;
   }
-  .desktop-shell .app-brand-mark {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border: 1px solid var(--line);
-    background: var(--bg);
-    color: var(--accent);
-    border-radius: 13px;
-  }
   .desktop-shell .app-brand > div {
     display: flex;
     flex-direction: column;
