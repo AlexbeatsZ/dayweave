@@ -1,3 +1,4 @@
+import { slotIds, slotValue } from '../task-domain';
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { civilDateKey, dayPlanGroups, fromDateKey, shiftDate, type Task } from '../model';
@@ -81,18 +82,37 @@ export function TaskDatesEditor({
             <span>{day === '∞' ? '待定' : day}</span>
             {day !== '∞' && (
               <>
-                <select
-                  aria-label={`${day} 时段`}
-                  value={dates[day] ?? ''}
-                  onChange={(event) => onChange({ ...dates, [day]: event.target.value || null })}
-                >
-                  <option value="">不定时段</option>
-                  {dayPlanGroups(data, day).map((group) => (
-                    <option value={group.id} key={group.id}>
-                      {group.title}
-                    </option>
-                  ))}
-                </select>
+                <div className="task-slot-choices" role="group" aria-label={`${day} 时段`}>
+                  <button
+                    type="button"
+                    aria-pressed={!slotIds(dates[day]).length}
+                    onClick={() => onChange({ ...dates, [day]: null })}
+                  >
+                    不定时段
+                  </button>
+                  {dayPlanGroups(data, day).map((group) => {
+                    const ids = slotIds(dates[day]);
+                    const selected = ids.includes(group.id);
+                    return (
+                      <button
+                        type="button"
+                        key={group.id}
+                        aria-pressed={selected}
+                        onClick={() =>
+                          onChange({
+                            ...dates,
+                            [day]: slotValue(
+                              selected ? ids.filter((id) => id !== group.id) : [...ids, group.id],
+                            ),
+                          })
+                        }
+                      >
+                        {group.title}
+                        {group.from && group.until ? ` ${group.from}–${group.until}` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
                 <button
                   type="button"
                   className="icon-button"

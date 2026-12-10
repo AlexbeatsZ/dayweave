@@ -1,3 +1,7 @@
+## 2026-12-09 多时段（协议4源码）
+
+业务请求/响应协议从3升4，健康能力syncProtocol=4；usage和配对加密协议不变。旧端不能继续交换新Task.dates数组与带planGroupId的完成事件。每个日期的时段成员独立三方合并，事件按ID保留；删除时段不删除完成事件或其他时段引用。先中心、后全部客户端的交付顺序与原身份/未提交业务保留要求见task-system.md。此项尚未部署。
+
 ## 2026-12-02 配色偏好
 
 preferences 新增可选 colorSource（default/custom/system）和 themeColor（#RRGGBB），不带默认值；旧数据仍为默认蓝。只同步来源与自定义种子，系统色板按各设备解析；原 theme 明暗偏好继续本机。需先升级中心与所有配对客户端后使用新字段及 experience 目标。JSON2/协议3 不变。

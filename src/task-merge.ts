@@ -1,3 +1,4 @@
+import { slotIds, slotValue } from './task-domain.js';
 type Row = Record<string, any>;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const clone = <T>(value: T): T => structuredClone(value);
@@ -33,6 +34,20 @@ export function mergeTaskEntity(
         ].sort((left, right) => left.at.localeCompare(right.at) || left.id.localeCompare(right.id));
       } else if (key === 'dates') {
         result[key] = merge(b ?? {}, a ?? {}, r ?? {}, field);
+        for (const date of Object.keys(a ?? {})) {
+          if (!Object.hasOwn(r ?? {}, date) || same(a[date], b?.[date]) || same(r[date], b?.[date]))
+            continue;
+          const beforeIds = slotIds(b?.[date]),
+            incomingIds = slotIds(a[date]),
+            currentIds = slotIds(r[date]);
+          const merged = [
+            ...new Set([
+              ...currentIds.filter((id) => !beforeIds.includes(id) || incomingIds.includes(id)),
+              ...incomingIds.filter((id) => !beforeIds.includes(id)),
+            ]),
+          ].sort();
+          result[key][date] = slotValue(merged);
+        }
       } else if (key === 'subtasks') {
         const oldRows = new Map<string, Row>((b ?? []).map((row: Row) => [row.id, row]));
         const incomingRows = new Map<string, Row>((a ?? []).map((row: Row) => [row.id, row]));
@@ -55,7 +70,7 @@ export function mergeTaskEntity(
         if (r && !b && !a) continue;
         if (a || (b && a === null)) result[key] = a;
       } else {
-        if (!same(r, b)) conflict(field);
+        if (!same(r, b) && !path.startsWith('dates')) conflict(field);
         if (Object.hasOwn(incoming, key)) result[key] = clone(a);
         else delete result[key];
       }

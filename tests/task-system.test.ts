@@ -656,17 +656,19 @@ test('real API and encrypted hub serialize generation across restart, expose inc
     await client.now();
     assert.equal(client.connected, true, client.error);
     assert.equal(local.tasks.length, before.tasks.length + 1);
-    const oldEnvelope = await seal(
-      { seq: client.config.seq + 1 },
-      client.config.key!,
-      '/sync',
-      client.config.deviceId,
-    );
-    const rejected = await fetch(`http://127.0.0.1:${hub.client.config.hub!.port}/sync`, {
-      method: 'POST',
-      body: JSON.stringify(oldEnvelope),
-    });
-    assert.equal(rejected.status, 409);
+    for (const protocol of [undefined, 3]) {
+      const oldEnvelope = await seal(
+        { seq: client.config.seq + 1, protocol },
+        client.config.key!,
+        '/sync',
+        client.config.deviceId,
+      );
+      const rejected = await fetch(`http://127.0.0.1:${hub.client.config.hub!.port}/sync`, {
+        method: 'POST',
+        body: JSON.stringify(oldEnvelope),
+      });
+      assert.equal(rejected.status, 409);
+    }
     await client.now();
     assert.equal(client.connected, true, client.error);
     await api.close();

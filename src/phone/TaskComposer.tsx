@@ -1,3 +1,4 @@
+import { slotIds, slotValue } from '../task-domain';
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { CalendarDays, ListChecks, Plus, Repeat2, Timer, Trash2, X } from 'lucide-react';
 import {
@@ -168,12 +169,15 @@ export function TaskComposer({
         };
         if (!state.lists.some((item) => item.id === list))
           throw new Error('清单已变化，请重新选择。');
-        for (const [day, group] of Object.entries(dates))
-          if (
-            group &&
-            !state.planGroups.some((row) => row.id === group && !row.deletedAt && row.date === day)
-          )
-            throw new Error('时段已变化，请重新选择。');
+        for (const [day, value] of Object.entries(dates))
+          for (const group of slotIds(value))
+            if (
+              group &&
+              !state.planGroups.some(
+                (row) => row.id === group && !row.deletedAt && row.date === day,
+              )
+            )
+              throw new Error('时段已变化，请重新选择。');
         const offsets = offsetText.split(/[,，]/).map((value) => Number(value.trim()));
         const repeatChanged =
           cron !== repeatBaseline.cron || (!!cron && offsetText !== repeatBaseline.offsets);
@@ -667,7 +671,11 @@ export function TaskComposer({
           date={creatingGroup}
           onClose={() => setCreatingGroup(undefined)}
           onSaved={(_message, group) => {
-            if (group) setDates((dates) => ({ ...dates, [creatingGroup]: group.id }));
+            if (group)
+              setDates((dates) => ({
+                ...dates,
+                [creatingGroup]: slotValue([...slotIds(dates[creatingGroup]), group.id]),
+              }));
           }}
         />
       )}

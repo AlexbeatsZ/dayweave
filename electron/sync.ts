@@ -327,7 +327,7 @@ export class DesktopSync implements SyncBridge {
               const value = await openEnvelope<SyncRequest>(envelope, peer.key, route);
               if (!Number.isSafeInteger(value.seq) || value.seq <= peer.seq)
                 throw new Error('拒绝重放消息');
-              if (value.protocol !== 3) {
+              if (value.protocol !== 4) {
                 response.writeHead(409).end();
                 return;
               }
@@ -373,7 +373,7 @@ export class DesktopSync implements SyncBridge {
               const replyState = projectGoalResults(snapshot.state, value.scriptSegments === true);
               result = await seal(
                 {
-                  protocol: 3,
+                  protocol: 4,
                   seq: value.seq,
                   hubId: c.deviceId,
                   revision: snapshot.revision,

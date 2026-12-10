@@ -1,3 +1,7 @@
+## 2026-12-09 多时段投影
+
+ctx.tasks的dates/slots保留每日多个ID/标题数组；ctx.slots通过共享planGroupBounds转换明确from/until，使用ScriptPeriod的时区和日界线。旧until+minutes保留原推算start，明确from优先于计划分钟。领域/脚本桥/CLI共用同一保存数据，相关隔离回归覆盖。复用代码前须重新审查双方设计文档。
+
 ## 2026-11-16 无头脚本库与试运行
 
 GET/POST /timelog/scripts、GET/PATCH/DELETE /timelog/scripts/{id} 复用客户端 script-library 保存和删除。POST /timelog/scripts/inspect、/timelog/scripts/test 复用 QuickJS 的元数据与试运行核心，数据来自同一 StateService 与 DesktopUsage，结果仅供调试，原中心 ScriptJudge 继续拥有目标判定。完整参数见 api.md。

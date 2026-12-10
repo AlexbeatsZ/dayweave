@@ -1,3 +1,11 @@
+## 2026-12-09 OpenAPI 2.13.0：多时段与完成归属
+
+Task POST/PATCH/GET中的dates每天值支持单个时段ID、ID数组、null，∞仍只能null。PlanGroup POST/PATCH/GET新增可选from，until为结束时刻；省略from保持旧值，显式null清空。范围验证与UI使用同一业务日/Temporal实现。GET /plan-groups/presets提供与UI相同的上午/下午/晚上预设；POST /plan-groups可直接使用返回的title/from/until并附date。
+
+POST /tasks/{id}/complete、/reopen与POST/PATCH子任务接受可选planGroupId（null为未定时段）。非空ID必须属于当前业务日且已分配给该任务；错误400，事务不部分落盘。事件保存真实服务端操作时间和时段ID，不允许通过它回填过去完成时间。全局If-Match、ID与现存父子联动规则继续适用。读取返回原history归属，CLI复用--body-file调用原生路径。
+
+隔离真实HTTP/CLI验证多选、时段完成、非法引用原子拒绝、落盘重开、delta/同步往返、跨日与DST。业务协议4防止旧端丢失数组或新事件字段；须审阅后先升级中心再全部客户端，当前生产仍是此前版本。
+
 ## 2026-12-02 OpenAPI 2.12.0 主题配色
 
 GET/PATCH /settings 增加 colorSource=default|custom|system、themeColor=#RRGGBB。省略不修改；theme 仍为 light|dark|system 的独立明暗偏好。自定义通过共享 HCT 角色生成，系统来源由客户端本机解析，Server/CLI 只保存选择。PATCH 不再补入默认 timeZone。通用 CLI 示例：`node scripts/api.mjs --body-file /tmp/.agents/theme.json PATCH /settings`；正文为 `{ "colorSource": "custom", "themeColor": "#6750a4" }`，同一 If-Match/落盘规则适用。

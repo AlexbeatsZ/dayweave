@@ -77,9 +77,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
-  min-height: 106px;
+  min-height: 88px;
   padding: 10px 4px;
   border-radius: 16px;
   background: transparent;
@@ -100,8 +100,8 @@
 .timelog-module .activity-timer-panel .activity-tile .activity-mark {
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 54px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   color: var(--activity-color, var(--accent));
   background: color-mix(in srgb, var(--activity-color, var(--accent)) 11%, var(--input));
@@ -450,12 +450,12 @@
     margin-bottom: 20px;
   }
   .timelog-module .activity-timer-panel .activity-tile .activity-mark {
-    width: 62px;
-    height: 62px;
+    width: 44px;
+    height: 44px;
   }
   .timelog-module .activity-timer-panel .activity-tile {
-    min-height: 122px;
-    padding-block: 12px;
+    min-height: 92px;
+    padding-block: 8px;
   }
   .timelog-module .activity-timer-panel .activity-create {
     min-height: 86px;

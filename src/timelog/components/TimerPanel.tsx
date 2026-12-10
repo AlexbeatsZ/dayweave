@@ -427,7 +427,7 @@ export function TimerPanel({
                       aria-label={`新建${natureLabels[nature]}活动`}
                       onClick={() => editActivity(undefined, nature)}
                     >
-                      <Plus size={28} strokeWidth={1.5} />
+                      <Plus size={22} strokeWidth={1.5} />
                       <span>新建活动</span>
                     </button>
                   </div>
@@ -747,7 +747,7 @@ function ActivityTile({
         }}
       >
         <span className="activity-mark">
-          <ActivityIcon name={activity.name} size={26} />
+          <ActivityIcon name={activity.name} size={22} />
         </span>
         <span className="activity-text">
           <strong>{activity.name}</strong>

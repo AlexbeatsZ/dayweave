@@ -1,3 +1,7 @@
+## 2026-12-09 时段更新
+
+当前时段范围、同日多选、预设与完成归属以task-system.md新增章节为准。旧的due/planGroupId和单值dates说明仅为历史迁移来源。时段的from/until表示具体墙钟范围，minutes是独立计划时长；任务编辑使用多选按钮，新增时段追加到同一天的选择。
+
 ## 2026-11-16 无头行为回顾与脚本管理
 
 POST /timelog/goals/{id}/count 使用原 countBehavior，counter 为 trigger/action，step 为 1/-1，date 为业务日，expectedUpdatedAt 为当前 review.updatedAt 或初始 null。客户端原当天结算前计数与撤销规则保持。GET 目标读取 review。脚本库和试运行统一经 API，保存和删除复用 script-library，试运行共用 script-test。完整契约见 api.md。

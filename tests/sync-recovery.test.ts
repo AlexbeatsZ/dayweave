@@ -145,7 +145,7 @@ test('idle polls leave the configuration untouched and sequences stay ahead afte
         const request = await openEnvelope<SyncRequest>(body, key, '/sync');
         sent.push(request.seq);
         return seal(
-          { protocol: 3, seq: request.seq, hubId: 'hub', revision: 'hub:1' },
+          { protocol: 4, seq: request.seq, hubId: 'hub', revision: 'hub:1' },
           key,
           '/sync:reply',
           'device',
@@ -213,7 +213,7 @@ test('an unusable journal is preserved and dropped instead of blocking every lat
       const request = await openEnvelope<SyncRequest>(body, key, path);
       assert.ok(request.state, 'local edits are uploaded against the unchanged base');
       return seal(
-        { protocol: 3, seq: request.seq, hubId: 'hub', revision: 'hub:10' },
+        { protocol: 4, seq: request.seq, hubId: 'hub', revision: 'hub:10' },
         key,
         path + ':reply',
         'device',

@@ -3,6 +3,13 @@ import type { UsageEvent } from './domain.js';
 
 /** Short pauses between samples of the same app (window switches, sampling gaps) stay one card. */
 export const MERGE_GAP = 2 * 60000;
+/** Stable across dates, pagination and filters; producer IDs remain separate identities. */
+export function deviceColor(deviceId: string) {
+  let hash = 2166136261;
+  for (const char of deviceId) hash = Math.imul(hash ^ char.codePointAt(0)!, 16777619);
+  const hue = ((hash >>> 0) / 4294967296) * 360;
+  return `hsl(${hue.toFixed(2)} 60% 46%)`;
+}
 export type MergedUsageEvent = UsageEvent & { titles: string[] };
 const site = (url?: string) => {
   try {

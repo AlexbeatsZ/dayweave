@@ -65,10 +65,24 @@ export const repeatInputSchema = z
 export const subtaskInputSchema = subtaskSchema
   .pick({ title: true, done: true })
   .partial()
-  .extend({ id: z.string().min(1).max(100).optional() })
+  .extend({
+    id: z.string().min(1).max(100).optional(),
+    planGroupId: z.string().min(1).max(100).nullable().optional(),
+  })
+  .strict();
+export const completionInputSchema = z
+  .object({ planGroupId: z.string().min(1).max(100).nullable().optional() })
   .strict();
 export const planGroupInputSchema = planGroupSchema
-  .pick({ date: true, title: true, minutes: true, until: true, note: true, order: true })
+  .pick({
+    date: true,
+    title: true,
+    minutes: true,
+    from: true,
+    until: true,
+    note: true,
+    order: true,
+  })
   .partial()
   .required({ date: true, title: true })
   .strict();
@@ -153,7 +167,7 @@ export const openapi = {
   openapi: '3.0.3',
   info: {
     title: 'Dayweave AI API',
-    version: '2.12.0',
+    version: '2.13.0',
     description:
       '时织 Windows/macOS 本机接口。应用运行时可用；实际地址与令牌见设置或用户数据目录 api.json。默认不对局域网开放。所有写入先持久化再通知界面；DELETE 任务为软删除。',
   },
@@ -280,11 +294,11 @@ export const openapi = {
     '/tasks/{id}/complete': {
       post: operation(
         '幂等完成任务及现存子任务；空子任务列表也可完成，完成时间由服务端本次操作生成，不接受回填',
-        undefined,
+        completionInputSchema,
         true,
       ),
     },
-    '/tasks/{id}/reopen': { post: operation('重新打开已完成任务', undefined, true) },
+    '/tasks/{id}/reopen': { post: operation('重新打开已完成任务', completionInputSchema, true) },
     '/tasks/{id}/restore': { post: operation('从回收站恢复任务', undefined, true) },
     '/tasks/{id}/repeat': {
       put: operation('配置该系列 Cron 与日期偏移；生成由同步中心负责', repeatInputSchema, true),
@@ -331,6 +345,7 @@ export const openapi = {
     '/repeat-rules/generate': {
       post: operation('请求中心扩展生成窗口', z.object({ through: z.string() }).strict()),
     },
+    '/plan-groups/presets': { get: operation('读取上午、下午、晚上预设时段的标题和具体范围') },
     '/plan-groups': {
       get: {
         ...operation('列出某个业务日的计划分组（默认今天），按顺序'),
@@ -339,7 +354,11 @@ export const openapi = {
       post: operation('在某天的日计划中新建分组', planGroupInputSchema),
     },
     '/plan-groups/{id}': {
-      patch: operation('修改分组标题、持续时间、截止时刻、备注或顺序', planGroupPatchSchema, true),
+      patch: operation(
+        '修改时段标题、开始/结束时刻、计划时长、备注或顺序',
+        planGroupPatchSchema,
+        true,
+      ),
       delete: operation('删除分组；其中任务保留在当天、变为未分组', undefined, true),
     },
     '/lists': { get: operation('列出清单'), post: operation('创建清单', listInputSchema) },

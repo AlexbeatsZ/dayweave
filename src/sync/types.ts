@@ -41,7 +41,7 @@ export type SyncStatus = {
   peers?: { id: string; name: string }[];
 };
 export type SyncRequest = {
-  protocol?: 3;
+  protocol?: 4;
   scriptSegments?: true;
   through?: string;
   seq: number;
@@ -51,7 +51,7 @@ export type SyncRequest = {
   base?: SyncDocument;
 };
 export type SyncReply = {
-  protocol?: 3;
+  protocol?: 4;
   seq: number;
   hubId: string;
   revision: string;

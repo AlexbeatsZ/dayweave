@@ -1,3 +1,5 @@
+import { planGroupPresets } from '../src/plan-groups.js';
+import { completionInputSchema } from '../src/api-contract.js';
 import { handleExtendedRoute } from './extended-api.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
@@ -42,6 +44,7 @@ import { configureRepeat } from '../src/task-repeat.js';
 import { StateConflict } from '../src/state-delta.js';
 import { activeActivity } from '../src/timelog/domain.js';
 import { TimeOverlap } from '../src/timelog/occupancy.js';
+import { slotIds } from '../src/task-domain.js';
 import { StateService, type StateSnapshot } from './state-service.js';
 import type { SyncBridge } from '../src/sync/types.js';
 import type { DesktopUsage } from './usage.js';
@@ -65,11 +68,23 @@ export type ApiOptions = {
 };
 /** A task may name only a live section of its own day. */
 function planGroupFits(state: AppState, task: Task) {
-  for (const [date, id] of Object.entries(task.dates)) {
-    if (!id) continue;
-    if (!state.planGroups.some((row) => row.id === id && row.date === date && !row.deletedAt))
-      fail(400, 'Plan group must be live and belong to this business date');
-  }
+  for (const [date, value] of Object.entries(task.dates))
+    for (const id of slotIds(value)) {
+      if (!id) continue;
+      if (!state.planGroups.some((row) => row.id === id && row.date === date && !row.deletedAt))
+        fail(400, 'Plan group must be live and belong to this business date');
+    }
+}
+function completionGroup(state: AppState, task: Task, id?: string | null) {
+  if (
+    id &&
+    (!slotIds(task.dates[dateKey()]).includes(id) ||
+      !state.planGroups.some(
+        (group) => group.id === id && group.date === dateKey() && !group.deletedAt,
+      ))
+  )
+    fail(400, 'Completion slot must be assigned to this task on the current business date');
+  return id;
 }
 function taskAt(state: AppState, id: string) {
   const task = state.tasks.find((t) => t.id === id);
@@ -169,7 +184,7 @@ export async function startApi(
           eventCalendarFeed: true,
           calendarFeeds: true,
           usageApi: Boolean(options.usage ?? options.management?.usage),
-          syncProtocol: 3,
+          syncProtocol: 4,
         },
       };
       if (options.management) {
@@ -407,15 +422,30 @@ export async function startApi(
             const row = subtaskSchema.parse({
               id: (input as { id?: string }).id ?? uid(),
               title: input!.title,
-              done: input!.done ?? false,
+              done: false,
             });
             if (task.subtasks.some((old) => old.id === row.id))
               fail(409, 'Subtask ID already exists');
             next = { ...task, subtasks: [...task.subtasks, row], updatedAt: at };
+            if (input!.done)
+              next = changeSubtask(
+                next,
+                row.id,
+                { done: true },
+                at,
+                completionGroup(state, task, input!.planGroupId),
+              );
           } else {
             if (!task.subtasks.some((row) => row.id === subId && !row.deletedAt))
               fail(404, 'Subtask not found');
-            next = changeSubtask(task, subId!, input ?? { deletedAt: at }, at);
+            const { planGroupId, ...patch } = input ?? { deletedAt: at };
+            next = changeSubtask(
+              task,
+              subId!,
+              patch,
+              at,
+              completionGroup(state, task, planGroupId),
+            );
           }
           return { ...state, tasks: state.tasks.map((row) => (row.id === id ? next : row)) };
         });
@@ -451,6 +481,12 @@ export async function startApi(
           return send(taskAt(snapshot.state, id), snapshot);
         }
         if ((method === 'DELETE' && !action) || (method === 'POST' && action)) {
+          const completion =
+            method === 'POST' && action !== 'restore'
+              ? completionInputSchema.parse(
+                  request.headers['content-type'] ? await body(request) : {},
+                )
+              : {};
           snapshot = await mutate((s) => {
             const task = taskAt(s, id);
             if (method === 'DELETE')
@@ -470,14 +506,17 @@ export async function startApi(
                 ),
               };
             if (task.deletedAt) fail(409, 'Restore task before changing completion');
+            const planGroupId = completionGroup(s, task, completion.planGroupId);
             return (action === 'complete' && !taskCompleted(task)) ||
               (action === 'reopen' && taskCompleted(task))
-              ? toggleTask(s, id)
+              ? toggleTask(s, id, planGroupId)
               : s;
           });
           return send(taskAt(snapshot.state, id), snapshot);
         }
       }
+      if (route === '/plan-groups/presets' && method === 'GET')
+        return send(planGroupPresets, snapshot);
       if (route === '/plan-groups' && method === 'GET') {
         const date = url.searchParams.get('date') ?? dateKey();
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(400, 'date must be YYYY-MM-DD');

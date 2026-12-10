@@ -1,3 +1,5 @@
+import { planGroupBounds } from '../plan-groups.js';
+import { slotIds } from '../task-domain.js';
 /**
  * The read-only data a goal script can ask for (docs/goal-scripts.md). Every method here is a
  * pure function of saved data so the worker transport, the editor's test run and the unit
@@ -6,7 +8,7 @@
  */
 import type { AppState, PlanGroup, Task, TaskList } from '../model.js';
 import { courseOccurrences, type Schedule } from '../schedule.js';
-import { getDayStart, getTimeZone, wallTime } from '../timezone.js';
+import { getDayStart, getTimeZone } from '../timezone.js';
 import type { InputState, UsageEvent } from '../usage/domain.js';
 import {
   activeActivity,
@@ -188,7 +190,14 @@ export function scriptTasks(data: ScriptData, _period: ScriptPeriod, query: Task
       list: lists.get(task.listId) ?? '',
       dates: { ...task.dates },
       slots: Object.fromEntries(
-        Object.entries(task.dates).map(([date, id]) => [date, id ? (slots.get(id) ?? null) : null]),
+        Object.entries(task.dates).map(([date, id]) => [
+          date,
+          Array.isArray(id)
+            ? slotIds(id).map((value) => slots.get(value) ?? null)
+            : id
+              ? (slots.get(id) ?? null)
+              : null,
+        ]),
       ),
       estimatedMinutes: task.estimatedMinutes ?? null,
       actualMinutes: task.actualMinutes ?? null,
@@ -210,19 +219,22 @@ export function scriptSlots(
     .filter((row) => !row.deletedAt && row.date >= from && row.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
     .map((row) => {
-      // A slot ending before the day boundary (e.g. 01:00 with a 04:00 start) is the next morning.
-      const end = row.until
-        ? wallTime(row.until < period.dayStartsAt ? shiftDay(row.date, 1) : row.date, row.until)
-        : null;
+      const bounds = planGroupBounds(row, period.dayStartsAt, period.timeZone);
+      const end = bounds?.end ?? null;
       return {
         id: row.id,
         date: row.date,
         title: row.title,
         note: row.note,
         minutes: row.minutes,
+        from: row.from ?? null,
         until: row.until,
         end,
-        start: end !== null && row.minutes !== null ? end - row.minutes * 60000 : null,
+        start: row.from
+          ? bounds!.start
+          : end !== null && row.minutes !== null
+            ? end - row.minutes * 60000
+            : null,
       };
     });
 }

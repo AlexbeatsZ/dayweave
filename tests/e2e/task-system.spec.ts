@@ -78,6 +78,14 @@ for (const width of [390, 1440]) {
       ).toHaveAttribute('aria-pressed', 'false');
       await calendar.getByRole('button', { name: `安排 ${end}`, exact: true }).click();
       await calendar.getByRole('button', { name: '待定', exact: true }).click();
+      await page.mouse.move(0, 0);
+      await calendar.evaluate(async (node) => {
+        await Promise.all(
+          node
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished.catch(() => {})),
+        );
+      });
       const dayStyle = await calendar
         .getByRole('button', { name: `安排 ${end}`, exact: true })
         .evaluate((node) => {
@@ -143,8 +151,16 @@ for (const width of [390, 1440]) {
       const group = page.getByRole('dialog', { name: '新的时段', exact: true });
       await group.getByLabel('时段名称').fill('午饭前');
       await group.getByRole('button', { name: '创建时段', exact: true }).click();
-      await expect(form.getByLabel(`${today} 时段`, { exact: true })).not.toHaveValue('');
-      await expect(form.getByLabel(`${end} 时段`, { exact: true })).toHaveValue('');
+      await expect(
+        form
+          .getByRole('group', { name: `${today} 时段`, exact: true })
+          .getByRole('button', { name: '午饭前', exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      await expect(
+        form
+          .getByRole('group', { name: `${end} 时段`, exact: true })
+          .getByRole('button', { name: '不定时段', exact: true }),
+      ).toHaveAttribute('aria-pressed', 'true');
 
       await form.getByLabel('预计用时', { exact: true }).fill('180');
       await form.getByLabel('实际用时', { exact: true }).fill('20');
@@ -290,12 +306,15 @@ for (const width of [390, 1440]) {
           css.stroke,
         ];
       };
-      expect(await repeatingCheck.evaluate(outline)).toEqual([
-        23,
-        23,
-        '1.5px',
-        'rgb(118, 185, 237)',
-      ]);
+      const expectedAccent = await page.evaluate(() => {
+        const node = document.createElement('i');
+        node.style.color = 'var(--accent)';
+        document.body.append(node);
+        const color = getComputedStyle(node).color;
+        node.remove();
+        return color;
+      });
+      expect(await repeatingCheck.evaluate(outline)).toEqual([23, 23, '1.5px', expectedAccent]);
       expect(await ordinaryCheck.evaluate(outline)).toEqual(await repeatingCheck.evaluate(outline));
       await expect(repeatingCheck.locator('.task-check-cycle')).toBeVisible();
       const output = path.resolve('.local/preview/task-system');
@@ -305,16 +324,36 @@ for (const width of [390, 1440]) {
         .getByTestId('task-row')
         .first()
         .screenshot({ path: `${output}/difficulty-spacing-${width}.png` });
-      await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
-      expect(await repeatingCheck.evaluate(outline)).toEqual([
-        23,
-        23,
-        '1.5px',
-        'rgb(40, 108, 158)',
-      ]);
+      await page.evaluate(async () => {
+        const modulePath = '/src/store.ts';
+        const { store } = await import(modulePath);
+        await store.transact((state: AppState) => ({
+          ...state,
+          settings: { ...state.settings, theme: 'light' },
+        }));
+      });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+      const lightAccent = await page.evaluate(() => {
+        const node = document.createElement('i');
+        node.style.color = 'var(--accent)';
+        document.body.append(node);
+        const color = getComputedStyle(node).color;
+        node.remove();
+        return color;
+      });
+      await expect
+        .poll(() => repeatingCheck.evaluate(outline))
+        .toEqual([23, 23, '1.5px', lightAccent]);
       expect(await ordinaryCheck.evaluate(outline)).toEqual(await repeatingCheck.evaluate(outline));
       await page.screenshot({ path: `${output}/recurring-overview-light-${width}.png` });
-      await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+      await page.evaluate(async () => {
+        const modulePath = '/src/store.ts';
+        const { store } = await import(modulePath);
+        await store.transact((state: AppState) => ({
+          ...state,
+          settings: { ...state.settings, theme: 'dark' },
+        }));
+      });
       await page.getByRole('button', { name: '编辑 背单词', exact: true }).first().click();
       const form = page.getByRole('dialog', { name: '编辑任务', exact: true });
       await form.getByLabel('任务标题').fill('只改今天这一项');

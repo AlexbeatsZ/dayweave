@@ -140,7 +140,7 @@ export function FloatingAdd({
 }) {
   return (
     <button className="phone-fab" aria-label={label} disabled={disabled} onClick={onClick}>
-      <Plus size={26} strokeWidth={1.8} />
+      <Plus size={22} strokeWidth={1.8} />
       <span className="fab-label">{label}</span>
     </button>
   );

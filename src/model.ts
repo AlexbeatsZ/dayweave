@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validatePlanGroup } from './plan-groups.js';
 import { mergeTaskEntity } from './task-merge.js';
 import { migrateTaskState } from './task-migration.js';
 import { validateCron } from './task-cron.js';
@@ -18,6 +19,8 @@ import {
   setTaskDone,
   taskCompleted,
   taskCompletedOnDay,
+  slotIds,
+  slotValue,
 } from './task-domain.js';
 export {
   taskPrefix,
@@ -33,6 +36,10 @@ export {
   taskDoneOn,
   taskCompletedOnDay,
   taskDateLabel,
+  slotIds,
+  slotValue,
+  taskSlotSubtasks,
+  subtaskSlot,
 } from './task-domain.js';
 import {
   initialState,
@@ -80,7 +87,12 @@ export const listSchema = z
   })
   .strict();
 export const completionEventSchema = z
-  .object({ id: idSchema, at: instant, done: z.boolean() })
+  .object({
+    id: idSchema,
+    at: instant,
+    done: z.boolean(),
+    planGroupId: idSchema.nullable().optional(),
+  })
   .strict();
 export const completionHistorySchema = z
   .array(completionEventSchema)
@@ -97,7 +109,19 @@ export const subtaskSchema = z
   })
   .strict();
 export const datesSchema = z
-  .record(z.union([dateSchema, z.literal('∞')]), idSchema.nullable())
+  .record(
+    z.union([dateSchema, z.literal('∞')]),
+    z
+      .union([
+        idSchema,
+        z
+          .array(idSchema)
+          .min(1)
+          .max(48)
+          .refine((ids) => new Set(ids).size === ids.length, '时段不能重复'),
+      ])
+      .nullable(),
+  )
   .refine((dates) => !('∞' in dates) || dates['∞'] === null, '∞ 不能设置时段');
 export const taskSchema = z
   .object({
@@ -188,6 +212,11 @@ export const planGroupSchema = z
     date: dateSchema,
     title: z.string().trim().min(1).max(60),
     minutes: z.number().int().min(1).max(1440).nullable(),
+    from: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+      .nullable()
+      .optional(),
     until: z
       .string()
       .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
@@ -316,6 +345,13 @@ export const stateFields = z
     const lists = new Set(state.lists.map((x) => x.id));
     if (!lists.has('inbox'))
       ctx.addIssue({ code: 'custom', path: ['lists'], message: '缺少默认分组' });
+    for (const group of state.planGroups) {
+      try {
+        validatePlanGroup(group, state.settings.dayStartsAt ?? '00:00');
+      } catch (error) {
+        ctx.addIssue({ code: 'custom', path: ['planGroups'], message: String(error) });
+      }
+    }
     for (const task of state.tasks) {
       if (!lists.has(task.listId))
         ctx.addIssue({ code: 'custom', path: ['tasks'], message: '任务引用了不存在的清单' });
@@ -345,7 +381,7 @@ export const stateSchema = z
           dates: Object.fromEntries(
             Object.entries(task.dates).map(([day, group]) => [
               day,
-              group && groups.get(group)?.date === day ? group : null,
+              slotValue(slotIds(group).filter((id) => groups.get(id)?.date === day)),
             ]),
           ),
         }),
@@ -472,21 +508,22 @@ export function taskPlanGroup(
   task: Task,
   date: string,
 ): PlanGroup | null {
-  const id = task.dates[date];
+  const id = slotIds(task.dates[date])[0];
   return (
     state.planGroups.find((row) => row.id === id && !row.deletedAt && row.date === date) ?? null
   );
 }
 export function newPlanGroup(
   date: string,
-  input: Partial<Pick<PlanGroup, 'title' | 'minutes' | 'until' | 'note' | 'order'>>,
+  input: Partial<Pick<PlanGroup, 'title' | 'minutes' | 'from' | 'until' | 'note' | 'order'>>,
 ): PlanGroup {
   const at = now();
-  return planGroupSchema.parse({
+  const group = planGroupSchema.parse({
     id: uid(),
     date,
     title: input.title ?? '',
     minutes: input.minutes ?? null,
+    ...(input.from !== undefined ? { from: input.from } : {}),
     until: input.until ?? null,
     note: input.note ?? '',
     order: input.order ?? Date.now(),
@@ -494,6 +531,8 @@ export function newPlanGroup(
     updatedAt: at,
     deletedAt: null,
   });
+  validatePlanGroup(group);
+  return group;
 }
 /** Removing a section keeps its tasks on the same day, outside any section. */
 export function deletePlanGroup(state: AppState, id: string): AppState {
@@ -506,11 +545,14 @@ export function deletePlanGroup(state: AppState, id: string): AppState {
       row.id === id ? { ...row, deletedAt: at, updatedAt: at } : row,
     ),
     tasks: state.tasks.map((task) =>
-      Object.values(task.dates).includes(id)
+      Object.values(task.dates).some((value) => slotIds(value).includes(id))
         ? {
             ...task,
             dates: Object.fromEntries(
-              Object.entries(task.dates).map(([day, group]) => [day, group === id ? null : group]),
+              Object.entries(task.dates).map(([day, group]) => [
+                day,
+                slotValue(slotIds(group).filter((value) => value !== id)),
+              ]),
             ),
             updatedAt: at,
           }
@@ -604,12 +646,14 @@ export function recordedTaskMinutes(state: Pick<AppState, 'timelog'>, taskId: st
 }
 
 export const formatTaskMinutes = (minutes: number) => `${Number(minutes.toFixed(1))} 分钟`;
-export function toggleTask(state: AppState, id: string): AppState {
+export function toggleTask(state: AppState, id: string, planGroupId?: string | null): AppState {
   const task = state.tasks.find((row) => row.id === id && !row.deletedAt);
   if (!task) return state;
   return {
     ...state,
-    tasks: state.tasks.map((row) => (row.id === id ? setTaskDone(row, !taskCompleted(row)) : row)),
+    tasks: state.tasks.map((row) =>
+      row.id === id ? setTaskDone(row, !taskCompleted(row), now(), planGroupId) : row,
+    ),
   };
 }
 /** New task drafts and edits use the same transition logic as API writes. */

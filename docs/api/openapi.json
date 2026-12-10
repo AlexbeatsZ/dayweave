@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Dayweave AI API",
-    "version": "2.12.0",
+    "version": "2.13.0",
     "description": "时织 Windows/macOS 本机接口。应用运行时可用；实际地址与令牌见设置或用户数据目录 api.json。默认不对局域网开放。所有写入先持久化再通知界面；DELETE 任务为软删除。"
   },
   "servers": [
@@ -39,9 +39,15 @@
             "type": "object",
             "additionalProperties": {
               "nullable": true,
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "anyOf": [
+                { "type": "string", "minLength": 1, "maxLength": 100 },
+                {
+                  "minItems": 1,
+                  "maxItems": 48,
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+                }
+              ]
             }
           },
           "tags": {
@@ -85,7 +91,13 @@
                         "format": "date-time",
                         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                       },
-                      "done": { "type": "boolean" }
+                      "done": { "type": "boolean" },
+                      "planGroupId": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
                     },
                     "required": ["id", "at", "done"],
                     "additionalProperties": false
@@ -133,7 +145,13 @@
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
-                "done": { "type": "boolean" }
+                "done": { "type": "boolean" },
+                "planGroupId": {
+                  "nullable": true,
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
               },
               "required": ["id", "at", "done"],
               "additionalProperties": false
@@ -273,6 +291,7 @@
           "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
           "title": { "type": "string", "minLength": 1, "maxLength": 60 },
           "minutes": { "nullable": true, "type": "integer", "minimum": 1, "maximum": 1440 },
+          "from": { "nullable": true, "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
           "until": { "nullable": true, "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
           "note": { "type": "string", "maxLength": 2000 },
           "order": { "type": "number" },
@@ -314,7 +333,7 @@
           "timelog": {},
           "schedule": {
             "default": {
-              "semesterStart": "2026-11-30",
+              "semesterStart": "2026-12-07",
               "totalWeeks": 20,
               "timeZone": "Asia/Shanghai",
               "displayDays": "auto",
@@ -542,9 +561,15 @@
                   "type": "object",
                   "additionalProperties": {
                     "nullable": true,
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
+                    "anyOf": [
+                      { "type": "string", "minLength": 1, "maxLength": 100 },
+                      {
+                        "minItems": 1,
+                        "maxItems": 48,
+                        "type": "array",
+                        "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+                      }
+                    ]
                   }
                 },
                 "tags": {
@@ -588,7 +613,13 @@
                               "format": "date-time",
                               "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                             },
-                            "done": { "type": "boolean" }
+                            "done": { "type": "boolean" },
+                            "planGroupId": {
+                              "nullable": true,
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            }
                           },
                           "required": ["id", "at", "done"],
                           "additionalProperties": false
@@ -636,7 +667,13 @@
                         "format": "date-time",
                         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                       },
-                      "done": { "type": "boolean" }
+                      "done": { "type": "boolean" },
+                      "planGroupId": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      }
                     },
                     "required": ["id", "at", "done"],
                     "additionalProperties": false
@@ -934,7 +971,13 @@
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                 },
-                                "done": { "type": "boolean" }
+                                "done": { "type": "boolean" },
+                                "planGroupId": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                }
                               },
                               "required": ["id", "at", "done"],
                               "additionalProperties": false
@@ -1259,7 +1302,13 @@
                                   "format": "date-time",
                                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                 },
-                                "done": { "type": "boolean" }
+                                "done": { "type": "boolean" },
+                                "planGroupId": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                }
                               },
                               "required": ["id", "at", "done"],
                               "additionalProperties": false
@@ -1338,6 +1387,11 @@
                 "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
                 "title": { "type": "string", "minLength": 1, "maxLength": 60 },
                 "minutes": { "nullable": true, "type": "integer", "minimum": 1, "maximum": 1440 },
+                "from": {
+                  "nullable": true,
+                  "type": "string",
+                  "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                },
                 "until": {
                   "nullable": true,
                   "type": "string",
@@ -3913,9 +3967,15 @@
                     "type": "object",
                     "additionalProperties": {
                       "nullable": true,
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 100
+                      "anyOf": [
+                        { "type": "string", "minLength": 1, "maxLength": 100 },
+                        {
+                          "minItems": 1,
+                          "maxItems": 48,
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+                        }
+                      ]
                     }
                   },
                   "tags": {
@@ -4033,9 +4093,15 @@
                     "type": "object",
                     "additionalProperties": {
                       "nullable": true,
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 100
+                      "anyOf": [
+                        { "type": "string", "minLength": 1, "maxLength": 100 },
+                        {
+                          "minItems": 1,
+                          "maxItems": 48,
+                          "type": "array",
+                          "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+                        }
+                      ]
                     }
                   },
                   "tags": {
@@ -4129,6 +4195,25 @@
           { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
           { "$ref": "#/components/parameters/IfMatch" }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "planGroupId": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
@@ -4162,6 +4247,25 @@
           { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
           { "$ref": "#/components/parameters/IfMatch" }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "planGroupId": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
@@ -4322,7 +4426,13 @@
                 "properties": {
                   "title": { "type": "string", "minLength": 1, "maxLength": 500 },
                   "done": { "type": "boolean" },
-                  "id": { "type": "string", "minLength": 1, "maxLength": 100 }
+                  "id": { "type": "string", "minLength": 1, "maxLength": 100 },
+                  "planGroupId": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
                 },
                 "additionalProperties": false
               }
@@ -4371,7 +4481,13 @@
                 "type": "object",
                 "properties": {
                   "title": { "type": "string", "minLength": 1, "maxLength": 500 },
-                  "done": { "type": "boolean" }
+                  "done": { "type": "boolean" },
+                  "planGroupId": {
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
                 },
                 "additionalProperties": false
               }
@@ -5180,6 +5296,35 @@
         "parameters": [{ "$ref": "#/components/parameters/IfMatch" }]
       }
     },
+    "/plan-groups/presets": {
+      "get": {
+        "summary": "读取上午、下午、晚上预设时段的标题和具体范围",
+        "responses": {
+          "200": {
+            "description": "成功。JSON 包含 data 与 revision；ETag 可用于后续 If-Match。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "revision"],
+                  "properties": { "data": {}, "revision": { "type": "string" } }
+                }
+              }
+            },
+            "headers": {
+              "ETag": { "schema": { "type": "string" }, "description": "当前会话中的状态版本" }
+            }
+          },
+          "400": { "description": "参数或 JSON 无效" },
+          "401": { "description": "缺少或错误的 Bearer 令牌" },
+          "403": { "description": "拒绝跨站或非本机请求" },
+          "404": { "description": "未找到对象" },
+          "409": {
+            "description": "版本或操作冲突。error.reason=TIME_OVERLAP 表示新增时间占用重叠，请调整区间。"
+          }
+        }
+      }
+    },
     "/plan-groups": {
       "get": {
         "summary": "列出某个业务日的计划分组（默认今天），按顺序",
@@ -5223,6 +5368,11 @@
                   "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
                   "title": { "type": "string", "minLength": 1, "maxLength": 60 },
                   "minutes": { "nullable": true, "type": "integer", "minimum": 1, "maximum": 1440 },
+                  "from": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
                   "until": {
                     "nullable": true,
                     "type": "string",
@@ -5266,7 +5416,7 @@
     },
     "/plan-groups/{id}": {
       "patch": {
-        "summary": "修改分组标题、持续时间、截止时刻、备注或顺序",
+        "summary": "修改时段标题、开始/结束时刻、计划时长、备注或顺序",
         "parameters": [
           { "in": "path", "name": "id", "required": true, "schema": { "type": "string" } },
           { "$ref": "#/components/parameters/IfMatch" }
@@ -5280,6 +5430,11 @@
                 "properties": {
                   "title": { "type": "string", "minLength": 1, "maxLength": 60 },
                   "minutes": { "nullable": true, "type": "integer", "minimum": 1, "maximum": 1440 },
+                  "from": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
                   "until": {
                     "nullable": true,
                     "type": "string",
@@ -5693,7 +5848,7 @@
                   "timelog": {},
                   "schedule": {
                     "default": {
-                      "semesterStart": "2026-11-30",
+                      "semesterStart": "2026-12-07",
                       "totalWeeks": 20,
                       "timeZone": "Asia/Shanghai",
                       "displayDays": "auto",
@@ -5929,9 +6084,15 @@
                           "type": "object",
                           "additionalProperties": {
                             "nullable": true,
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 100
+                            "anyOf": [
+                              { "type": "string", "minLength": 1, "maxLength": 100 },
+                              {
+                                "minItems": 1,
+                                "maxItems": 48,
+                                "type": "array",
+                                "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+                              }
+                            ]
                           }
                         },
                         "tags": {
@@ -5975,7 +6136,13 @@
                                       "format": "date-time",
                                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                     },
-                                    "done": { "type": "boolean" }
+                                    "done": { "type": "boolean" },
+                                    "planGroupId": {
+                                      "nullable": true,
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 100
+                                    }
                                   },
                                   "required": ["id", "at", "done"],
                                   "additionalProperties": false
@@ -6030,7 +6197,13 @@
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
-                              "done": { "type": "boolean" }
+                              "done": { "type": "boolean" },
+                              "planGroupId": {
+                                "nullable": true,
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 100
+                              }
                             },
                             "required": ["id", "at", "done"],
                             "additionalProperties": false
@@ -6355,7 +6528,13 @@
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                         },
-                                        "done": { "type": "boolean" }
+                                        "done": { "type": "boolean" },
+                                        "planGroupId": {
+                                          "nullable": true,
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100
+                                        }
                                       },
                                       "required": ["id", "at", "done"],
                                       "additionalProperties": false
@@ -6708,7 +6887,13 @@
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                                         },
-                                        "done": { "type": "boolean" }
+                                        "done": { "type": "boolean" },
+                                        "planGroupId": {
+                                          "nullable": true,
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 100
+                                        }
                                       },
                                       "required": ["id", "at", "done"],
                                       "additionalProperties": false
@@ -6802,6 +6987,11 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 1440
+                        },
+                        "from": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
                         },
                         "until": {
                           "nullable": true,

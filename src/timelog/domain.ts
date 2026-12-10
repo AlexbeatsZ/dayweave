@@ -222,7 +222,7 @@ export function scriptResult(state: State, goal: ScriptGoal, key: string) {
 export const MAX_SCRIPT_LENGTH = 200000;
 /** The task fields a task-bound goal reads; tasks live outside the timelog module. */
 export type GoalTask = {
-  dates: Record<string, string | null>;
+  dates: Record<string, string | string[] | null>;
   history?: { at: string; done: boolean }[];
   tags: string[];
   completedAt: string | null;

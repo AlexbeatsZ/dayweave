@@ -1,3 +1,5 @@
+import { planGroupBounds } from '../plan-groups';
+import { taskSlotSubtasks, subtaskSlot } from '../task-domain';
 import { RotateCcw, Pin, Trash2, ListChecks, GripVertical, Timer } from 'lucide-react';
 import {
   dateKey,
@@ -25,6 +27,8 @@ type Props = {
   task: Task;
   repeating: boolean;
   day?: string;
+  planGroupId?: string | null;
+  slotHistory?: boolean;
   index?: number;
   selected: boolean;
   onSelect: (id: string) => void;
@@ -36,6 +40,8 @@ export function TaskRow({
   task,
   repeating,
   day,
+  planGroupId,
+  slotHistory = false,
   index,
   selected,
   onSelect,
@@ -45,14 +51,32 @@ export function TaskRow({
 }: Props) {
   const { data } = useStore();
   const sortable = !!onMove && !task.deletedAt && !taskCompleted(task);
-  const drag = useSortDrag(task.id, 'task', onMove, !sortable);
+  const sortId = planGroupId ? `${task.id}@${planGroupId}` : task.id;
+  const drag = useSortDrag(sortId, 'task', onMove, !sortable);
   const list = data.lists.find((l) => l.id === task.listId);
   const allSubtasks = task.subtasks.filter((row) => !row.deletedAt);
-  const subtasks = day ? taskDaySubtasks(task, day, dateKey()) : allSubtasks;
-  const completed = allSubtasks.filter((row) => row.done).length;
-  const historical = !!day && day < dateKey();
+  const scoped = !!day && planGroupId !== undefined;
+  const historical = (!!day && day < dateKey()) || slotHistory;
+  const subtasks = scoped
+    ? taskSlotSubtasks(task, day!, planGroupId!, historical)
+    : day
+      ? taskDaySubtasks(task, day, dateKey())
+      : allSubtasks;
+  const childDone = (item: Task['subtasks'][number]) =>
+    scoped
+      ? subtaskSlot(item, day!, planGroupId!) === true
+      : historical
+        ? subtaskDay(item, day!) === true
+        : item.done;
+  const completed = scoped
+    ? subtasks.filter(childDone).length
+    : allSubtasks.filter((row) => row.done).length;
+  const slot = scoped ? data.planGroups.find((group) => group.id === planGroupId) : undefined;
   const range = historical
-    ? { start: businessDayStart(day!), end: businessDayStart(shiftDay(day!, 1)) }
+    ? (slot && planGroupBounds(slot)) || {
+        start: businessDayStart(day!),
+        end: businessDayStart(shiftDay(day!, 1)),
+      }
     : null;
   const records = range
     ? data.timelog.records
@@ -68,14 +92,27 @@ export function TaskRow({
         }))
         .filter((row) => row.spans.length)
     : [];
-  const shownDone = historical ? taskDoneOn(task, day!) : taskCompleted(task);
+  const shownDone = scoped
+    ? task.history
+        .filter(
+          (event) =>
+            (planGroupId === null
+              ? event.planGroupId == null
+              : event.planGroupId === planGroupId) && dateKey(new Date(event.at)) === day,
+        )
+        .at(-1)?.done === true
+    : historical
+      ? taskDoneOn(task, day!)
+      : taskCompleted(task);
+  const completionSlot = day === dateKey() ? planGroupId : undefined;
   return (
     <article
       ref={drag.ref}
       className={`task-row ${selected ? 'selected' : ''} ${shownDone ? 'done' : ''} difficulty-${task.difficulty} ${drag.dragging ? 'sort-source' : ''}`}
       data-testid="task-row"
       data-task-id={task.id}
-      data-sort-id={sortable ? task.id : undefined}
+      data-plan-group={planGroupId ?? undefined}
+      data-sort-id={sortable ? sortId : undefined}
       data-sort-group={sortable ? 'task' : undefined}
       style={
         { '--task-color': list?.id === 'inbox' ? undefined : list?.color } as React.CSSProperties
@@ -99,7 +136,7 @@ export function TaskRow({
           label={`完成 ${task.title}`}
           ordinal={index ?? 1}
           disabled={historical}
-          onChange={() => store.update((s) => toggleTask(s, task.id))}
+          onChange={() => store.update((s) => toggleTask(s, task.id, completionSlot))}
         />
       )}
       <div className="task-content">
@@ -134,7 +171,7 @@ export function TaskRow({
             {!!allSubtasks.length && (
               <span>
                 <ListChecks size={12} />
-                {completed}/{allSubtasks.length}
+                {completed}/{scoped ? subtasks.length : allSubtasks.length}
               </span>
             )}
             {task.tags.slice(0, 2).map((tag) => (
@@ -147,12 +184,9 @@ export function TaskRow({
         {!!subtasks.length && (
           <ul className="task-subtasks" aria-label={`${task.title}的子任务`}>
             {subtasks.map((item) => (
-              <li
-                className={`task-subtask ${(historical ? subtaskDay(item, day!) : item.done) ? 'subtask-done' : ''}`}
-                key={item.id}
-              >
+              <li className={`task-subtask ${childDone(item) ? 'subtask-done' : ''}`} key={item.id}>
                 <TaskCheck
-                  checked={historical ? subtaskDay(item, day!) === true : item.done}
+                  checked={childDone(item)}
                   disabled={historical}
                   label={`子任务 ${item.title}`}
                   onChange={() =>
@@ -160,9 +194,15 @@ export function TaskRow({
                       ...state,
                       tasks: state.tasks.map((latest) =>
                         latest.id === task.id && !latest.deletedAt
-                          ? changeSubtask(latest, item.id, {
-                              done: !latest.subtasks.find((row) => row.id === item.id)!.done,
-                            })
+                          ? changeSubtask(
+                              latest,
+                              item.id,
+                              {
+                                done: !latest.subtasks.find((row) => row.id === item.id)!.done,
+                              },
+                              now(),
+                              completionSlot,
+                            )
                           : latest,
                       ),
                     }))
@@ -180,7 +220,15 @@ export function TaskRow({
         )}
         {historical && (
           <small className="task-history-note">
-            {taskCompletedOnDay(task, day!) ? '当日完成' : '当日安排'}
+            {scoped
+              ? subtasks.length
+                ? `本时段完成 ${completed} 项`
+                : shownDone
+                  ? '本时段完成'
+                  : '本时段安排'
+              : taskCompletedOnDay(task, day!)
+                ? '当日完成'
+                : '当日安排'}
             {!subtasks.length && !shownDone ? ' · 无已知完成记录' : ''}
             {records.length ? ` · ${records.length} 条执行记录` : ''}
           </small>
@@ -204,7 +252,7 @@ export function TaskRow({
           aria-label={`计时 ${task.title}`}
           onClick={() => onTrack(task.id)}
         >
-          <Timer size={19} />
+          <Timer size={17} />
         </button>
       )}
       {!task.deletedAt && (

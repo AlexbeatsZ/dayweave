@@ -6,6 +6,8 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 
 # Current State
 
+- 2026-12-09 候选源码客户端0.5.26/code48、Server0.2.20、OpenAPI2.13.0/业务协议4：同日多时段、from/until范围与预设、带时段归属的完成事实和历史投影；活动/FAB/任务计时图标收敛，自动记录以稳定deviceId着色且Material不覆盖边条。278项Node、类型/格式和相关58项浏览器分批通过，真实隔离HTTP/CLI、delta/同步/DST和脚本投影已覆盖。预览Mac `.local/preview/task-slots/`；尚未打包/发布/安装，生产仍为下述0.5.25/0.2.19。
+
 - 2026-12-02 用户确定采用 Pixel / Material 3 Expressive，设计分支与本地主分支已整合到 `main`。主导航为待办/记录/目标/安排/统计，手机五等宽底栏、桌面常驻侧栏；记录只有时间线/计时，目标分为进行/完成。原生 Pixel Material You 课程小组件保留，同一响应式树跨断点不丢状态。
 - 目标标题 `name` 与多行介绍 `description` 分开，介绍最多 10000 字符。新增 `kind: experience`，没有周期、进度或判定；不进入上期统计、热力图与脚本数据。归档使用既有 `archived`，进入完成并可恢复，编辑不会自动恢复；当期达标不自动归档。完成页无新增、计数或勾选。目标页底部说明已移除。
 - 任务只按手动 `order` 排列；优先级编辑/周视图标签/排序及日期、难度排序已移除。旧 priority 仅兼容读取/同步，POST/PATCH 不接受。完成状态与置顶分组保留。
@@ -23,6 +25,8 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 - 0.5.25 修复桌面活动图库越界：组内自适应列、手机仍四列。侧栏顶部按用户要求仅“时织”主标题与“Dayweave”小字，不放图标/装饰或放大标题，旧图标样式已清理。相关28项浏览器分批通过，原图库失败已关闭。
 
 # Active Work
+
+- 等待用户审阅0.5.26隔离界面后授权交付。协议4必须先中心、后全部客户端升级，保留原profile/配对/Task ID和记录；AI Decision0.1.61配套dates数组与start→from，Telegram附件读取由其仓库独立交付。当前不能对协议3生产中心写入多时段新字段。
 
 - 手机和平板已安装并启动新版；实体原生界面/系统色切换、前后台与自然同步仍待正常使用验收。0.5.22已验证两台 Android 的系统动态色资源读取，以及Mac/Windows正式包的系统强调色与自定义配色。
 - `codex/behavior-rule-goals` 中倒计时到期提醒仍是待审阅功能，未并入；只纳入其中独立、安全且已验证的网关改动。`feat/watch-bridge` 的旧手表原型已被现行 S4 实现取代，保留历史分支，不恢复旧页面。

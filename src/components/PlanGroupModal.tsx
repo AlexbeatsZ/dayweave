@@ -1,3 +1,4 @@
+import { planGroupPresets, validatePlanGroup } from '../plan-groups';
 import { useState } from 'react';
 import { deletePlanGroup, newPlanGroup, now, type PlanGroup } from '../model';
 import { store } from '../store';
@@ -18,6 +19,7 @@ export function PlanGroupModal({
 }) {
   const [title, setTitle] = useState(group?.title ?? '');
   const [minutes, setMinutes] = useState(group?.minutes?.toString() ?? '');
+  const [from, setFrom] = useState(group?.from ?? '');
   const [until, setUntil] = useState(group?.until ?? '');
   const [note, setNote] = useState(group?.note ?? '');
   const [deleting, setDeleting] = useState(false);
@@ -40,6 +42,7 @@ export function PlanGroupModal({
   const fields = () => ({
     title: title.trim(),
     minutes: minutes.trim() ? Math.round(Number(minutes)) : null,
+    from: from || null,
     until: until || null,
     note: note.trim(),
   });
@@ -52,6 +55,7 @@ export function PlanGroupModal({
           if (!title.trim()) return;
           let created: PlanGroup | undefined;
           try {
+            validatePlanGroup({ date, ...fields() });
             created = group ? undefined : newPlanGroup(date, fields());
           } catch (error) {
             setError(error instanceof Error ? error.message : String(error));
@@ -76,6 +80,21 @@ export function PlanGroupModal({
           );
         }}
       >
+        <div className="date-chips" role="group" aria-label="预设时段">
+          {planGroupPresets.map((preset) => (
+            <button
+              type="button"
+              key={preset.title}
+              onClick={() => {
+                setTitle(preset.title);
+                setFrom(preset.from);
+                setUntil(preset.until);
+              }}
+            >
+              {preset.title} {preset.from}–{preset.until}
+            </button>
+          ))}
+        </div>
         <label className="form-label">
           时段名称
           <input
@@ -91,29 +110,40 @@ export function PlanGroupModal({
         </label>
         <div className="task-effort-fields">
           <label className="form-label">
-            持续时间（分钟）
+            开始时间
             <input
-              aria-label="时段持续时间"
+              aria-label="时段开始时间"
               className="text-input"
-              type="number"
-              min={1}
-              max={1440}
-              inputMode="numeric"
-              value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
+              type="time"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
             />
           </label>
           <label className="form-label">
-            截止时刻
+            结束时间
             <input
-              aria-label="时段截止时刻"
+              aria-label="时段结束时间"
               className="text-input"
               type="time"
+              required={!!from}
               value={until}
               onChange={(e) => setUntil(e.target.value)}
             />
           </label>
         </div>
+        <label className="form-label">
+          计划时长（分钟，可选）
+          <input
+            aria-label="时段持续时间"
+            className="text-input"
+            type="number"
+            min={1}
+            max={1440}
+            inputMode="numeric"
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value)}
+          />
+        </label>
         <label className="form-label">
           备注
           <input

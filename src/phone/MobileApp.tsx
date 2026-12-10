@@ -1,3 +1,5 @@
+import { slotIds, slotValue, taskSlotSubtasks } from '../task-domain';
+import { planGroupBounds } from '../plan-groups';
 import { useEffect, useRef, useState } from 'react';
 import { Check, CircleCheck, Clock3, Menu, Pause, Pencil, Play, Plus, X } from 'lucide-react';
 import {
@@ -8,7 +10,6 @@ import {
   taskDoneOn,
   dateKey,
   dayPlanGroups,
-  taskPlanGroup,
   startTaskTimer,
   TaskTimerActivityRequired,
   formatDate,
@@ -57,7 +58,7 @@ function planGroupMeta(group: PlanGroup, rows: Task[]) {
   const estimated = rows.reduce((sum, task) => sum + (task.estimatedMinutes ?? 0), 0);
   return [
     group.minutes && `约 ${group.minutes} 分钟`,
-    group.until && `${group.until} 前`,
+    group.from && group.until ? `${group.from}–${group.until}` : group.until && `${group.until} 前`,
     estimated > 0 && `任务约 ${Math.round(estimated)} 分钟`,
   ]
     .filter(Boolean)
@@ -120,14 +121,22 @@ export function MobileApp() {
   const unfinished = tasks.filter((task) => !doneForDay(task));
   // Sections of the day's plan; overdue tasks from earlier days fall outside them.
   const planGroups = view === 'today' ? dayPlanGroups(data, day) : [];
-  const sectionOf = (task: Task) =>
-    planGroups.length ? (taskPlanGroup(data, task, day)?.id ?? '') : '';
-  // Only time slots that still hold unfinished tasks are shown (user 2026-11-04); an empty
-  // slot remains selectable in the task editor.
   const filled = [...planGroups.map((group) => group.id), '']
     .map((id) => ({
       group: planGroups.find((group) => group.id === id),
-      rows: unfinished.filter((task) => sectionOf(task) === id),
+      rows: tasks.filter((task) => {
+        const ids = slotIds(task.dates[day]);
+        const slot = id || null;
+        const facts =
+          taskSlotSubtasks(task, day, slot, true).length > 0 ||
+          task.history.some(
+            (event) =>
+              (id ? event.planGroupId === id : event.planGroupId == null) &&
+              dateKey(new Date(event.at)) === day,
+          );
+        if (!(id ? ids.includes(id) || facts : !ids.length || facts)) return false;
+        return !doneForDay(task) || facts;
+      }),
     }))
     .filter((section) => section.rows.length);
   // With no slot in use the day is a plain list, without a lone "未定时段" heading.
@@ -136,21 +145,41 @@ export function MobileApp() {
   const ordinal = new Map(
     [...new Set(ordered.map((task) => task.id))].map((id, index) => [id, index + 1]),
   );
-  const completed = tasks.filter((task) => doneForDay(task));
+  const completed = tasks.filter(
+    (task) => doneForDay(task) && !sections.some((section) => section.rows.includes(task)),
+  );
   function moveTask(source: string, target: string) {
-    const from = tasks.find((task) => task.id === source),
-      to = tasks.find((task) => task.id === target);
-    if (!from || !to) return;
+    const [sourceId] = source.split('@'),
+      [targetId, targetGroup] = target.split('@');
+    if (!tasks.some((task) => task.id === sourceId) || !tasks.some((task) => task.id === targetId))
+      return;
     void store
-      .transact((state) =>
-        reorderTasks(
+      .transact((state) => {
+        const reordered = reorderTasks(
           state,
           ordered.map((task) => task.id),
-          source,
-          target,
-          sections.length > 0 ? day : undefined,
-        ),
-      )
+          sourceId,
+          targetId,
+        );
+        if (!sections.length || sourceId === targetId) return reordered;
+        return {
+          ...reordered,
+          tasks: reordered.tasks.map((task) =>
+            task.id === sourceId
+              ? {
+                  ...task,
+                  updatedAt: now(),
+                  dates: {
+                    ...task.dates,
+                    [day]: targetGroup
+                      ? slotValue([...slotIds(task.dates[day]), targetGroup])
+                      : null,
+                  },
+                }
+              : task,
+          ),
+        };
+      })
       .catch((error) => notice(String(error)));
   }
   const notice = (text: string) => setToast({ text });
@@ -319,15 +348,18 @@ export function MobileApp() {
       undo: () => store.patchTask(task.id, { deletedAt: null }),
     });
   }
-  function row(task: Task, rowDay = view === 'today' ? day : undefined) {
+  function row(task: Task, rowDay = view === 'today' ? day : undefined, group?: PlanGroup | null) {
+    const bounds = group ? planGroupBounds(group) : null;
     return (
       <TaskRow
-        key={`${task.id}:${rowDay ?? ''}`}
+        key={`${task.id}:${rowDay ?? ''}:${group?.id ?? ''}`}
         task={task}
         repeating={repeating.has(task.id)}
         day={rowDay}
+        planGroupId={group === null ? null : group?.id}
+        slotHistory={!!bounds && bounds.end <= clock}
         index={ordinal.get(task.id)}
-        onMove={taskCompleted(task) ? undefined : moveTask}
+        onMove={taskCompleted(task) || (!!bounds && bounds.end <= clock) ? undefined : moveTask}
         selected={task.id === selected}
         onSelect={setSelected}
         onDelete={remove}
@@ -502,14 +534,14 @@ export function MobileApp() {
                           </button>
                         </header>
                         {group.note && <p className="plan-group-note">{group.note}</p>}
-                        {rows.map((task) => row(task))}
+                        {rows.map((task) => row(task, day, group))}
                       </section>
                     ) : (
                       <section className="plan-group unscheduled" key="" aria-label="未定时段">
                         <header>
                           <h3>未定时段</h3>
                         </header>
-                        {rows.map((task) => row(task))}
+                        {rows.map((task) => row(task, day, null))}
                       </section>
                     ),
                   )}

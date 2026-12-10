@@ -302,7 +302,7 @@ export class SyncClient {
         const dirty = !c.base || stable(sent) !== stable(c.base);
         const through = this.through;
         const request = {
-          protocol: 3,
+          protocol: 4,
           scriptSegments: true,
           ...(through ? { through } : {}),
           name: c.name,
@@ -321,7 +321,7 @@ export class SyncClient {
           },
           async (response) => {
             const value = await openEnvelope<SyncReply>(response, c.key!, '/sync:reply');
-            if (value.protocol !== 3)
+            if (value.protocol !== 4)
               throw new Error('安排模型版本不兼容，请先升级同步中心与所有客户端');
             if (response.clientId !== c.deviceId || value.hubId !== c.hubId || value.seq !== seq)
               throw new Error('同步响应身份或序号不符');

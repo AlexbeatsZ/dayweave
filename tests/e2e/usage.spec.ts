@@ -374,3 +374,44 @@ test('short records auto-size while same-name devices share a column without cha
   await cards.first().click();
   await expect(page.getByRole('heading', { name: '自动记录详情' })).toBeVisible();
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`automatic device colors survive Material surfaces in ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seed(page, true);
+    await page.evaluate(async (theme) => {
+      const path = '/src/store.ts';
+      const { store } = await import(path);
+      await store.transact((state: any) => ({ ...state, settings: { ...state.settings, theme } }));
+    }, theme);
+    await page.getByRole('button', { name: '自动记录', exact: true }).click();
+    const blocks = page.locator('.usage-block.app');
+    await expect(blocks).toHaveCount(2);
+    const colors = await blocks.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const css = getComputedStyle(node);
+        return {
+          border: css.borderLeftColor,
+          width: css.borderLeftWidth,
+          fill: css.backgroundColor,
+        };
+      }),
+    );
+    expect(colors[0].border).not.toBe(colors[1].border);
+    expect(colors.every((color) => color.width === '3px')).toBe(true);
+    await page.screenshot({
+      path: `.local/preview/task-slots/automatic-390-${theme}.png`,
+      animations: 'disabled',
+    });
+    await page.reload();
+    await page.getByRole('button', { name: '手机记录', exact: true }).click();
+    await page.getByRole('button', { name: '自动记录', exact: true }).click();
+    await expect
+      .poll(() =>
+        page
+          .locator('.usage-block.app')
+          .evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).borderLeftColor)),
+      )
+      .toEqual(colors.map((color) => color.border));
+  });
+}

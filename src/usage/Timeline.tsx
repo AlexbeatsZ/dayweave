@@ -3,7 +3,7 @@ import { dayRange, formatDuration, formatTime, liveSpans, type State } from '../
 import { Modal } from '../components/Modal';
 import { useUsage } from './client';
 import type { UsageEvent } from './domain';
-import { createTimelineAxis, mergeUsageEvents } from './timeline-layout';
+import { createTimelineAxis, deviceColor, mergeUsageEvents } from './timeline-layout';
 import { intervalLanes } from '../interval-lanes';
 import { getTimeZone } from '../timezone';
 import { useTimelineViewport } from './useTimelineViewport';
@@ -78,7 +78,7 @@ export function AlignedUsageTimeline({
             ? '解锁'
             : event.app || (event.kind === 'web' ? '网页访问' : '设备活动'),
         detail: event.titles.length ? event.titles.join(' · ') : event.url,
-        color: event.kind === 'web' ? '#a687bb' : event.kind === 'media' ? '#b08962' : '#638fa6',
+        color: deviceColor(event.deviceId),
         event,
       })),
     [result.events],
@@ -182,7 +182,7 @@ export function AlignedUsageTimeline({
               data-end={block.end}
               data-device={block.event?.deviceId}
               style={style}
-              title={`${block.label} · ${startTime}–${endTime}${block.detail ? ` · ${block.detail}` : ''}`}
+              title={`${block.event ? `${block.event.deviceName} · ` : ''}${block.label} · ${startTime}–${endTime}${block.detail ? ` · ${block.detail}` : ''}`}
               onClick={() => {
                 if (side === 'automatic') setSelected(block);
                 else if (block.manualId) onManual(block.manualId);

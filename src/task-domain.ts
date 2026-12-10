@@ -1,6 +1,11 @@
 import type { Task } from './model.js';
 import { businessDateKey } from './timezone.js';
 
+export const slotIds = (value: Task['dates'][string] | undefined): string[] =>
+  Array.isArray(value) ? value : value ? [value] : [];
+export const slotValue = (ids: string[]): Task['dates'][string] =>
+  ids.length > 1 ? [...new Set(ids)].sort() : (ids[0] ?? null);
+
 export const taskPrefix = (id: string) => id.replace(/-\d+$/, '');
 export const taskSequence = (id: string) => Number(id.match(/-(\d+)$/)?.[1] ?? 0);
 export const finiteTaskDates = (task: Pick<Task, 'dates'>) =>
@@ -72,13 +77,21 @@ export function taskDateLabel(task: Task, format: (day: string) => string) {
 }
 
 /** Apply an actual transition once. Unknown legacy times stay unknown until a new action. */
-export function setSubtaskDone(row: Task['subtasks'][number], done: boolean, at: string) {
+export function setSubtaskDone(
+  row: Task['subtasks'][number],
+  done: boolean,
+  at: string,
+  planGroupId?: string | null,
+) {
   if (row.done === done) return row;
   return {
     ...row,
     done,
     completedAt: done ? at : null,
-    history: [...row.history, { id: crypto.randomUUID(), at, done }],
+    history: [
+      ...row.history,
+      { id: crypto.randomUUID(), at, done, ...(planGroupId !== undefined ? { planGroupId } : {}) },
+    ],
   };
 }
 export function normalizeTask(
@@ -86,6 +99,7 @@ export function normalizeTask(
   previous?: Task,
   at = new Date().toISOString(),
   recordNew = false,
+  planGroupId?: string | null,
 ): Task {
   const rows = [
     ...task.subtasks,
@@ -108,9 +122,20 @@ export function normalizeTask(
           row.done === before.done ? (row.completedAt ?? before.completedAt) : row.completedAt,
       };
     if (before && before.done !== row.done && row.history.length === before.history.length)
-      return setSubtaskDone({ ...row, done: before.done }, row.done, at);
+      return setSubtaskDone({ ...row, done: before.done }, row.done, at, planGroupId);
     if (!before && row.done && !row.completedAt && !row.history.length && (previous || recordNew))
-      return { ...row, completedAt: at, history: [{ id: crypto.randomUUID(), at, done: true }] };
+      return {
+        ...row,
+        completedAt: at,
+        history: [
+          {
+            id: crypto.randomUUID(),
+            at,
+            done: true,
+            ...(planGroupId !== undefined ? { planGroupId } : {}),
+          },
+        ],
+      };
     return row.done ? row : { ...row, completedAt: null };
   });
   const live = subtasks.filter((row) => !row.deletedAt);
@@ -133,19 +158,45 @@ export function normalizeTask(
       changed &&
       completedAt !== null &&
       !history.some((event) => event.at === completedAt && event.done === allDone)
-        ? [...history, { id: crypto.randomUUID(), at: completedAt, done: allDone }]
+        ? [
+            ...history,
+            {
+              id: crypto.randomUUID(),
+              at: completedAt,
+              done: allDone,
+              ...(planGroupId !== undefined ? { planGroupId } : {}),
+            },
+          ]
         : changed && !allDone && history.length === previous.history.length
-          ? [...history, { id: crypto.randomUUID(), at, done: false }]
+          ? [
+              ...history,
+              {
+                id: crypto.randomUUID(),
+                at,
+                done: false,
+                ...(planGroupId !== undefined ? { planGroupId } : {}),
+              },
+            ]
           : history,
   };
 }
-export function setTaskDone(task: Task, done: boolean, at = new Date().toISOString()): Task {
+export function setTaskDone(
+  task: Task,
+  done: boolean,
+  at = new Date().toISOString(),
+  planGroupId?: string | null,
+): Task {
   return {
     ...task,
     completedAt: done ? at : null,
     updatedAt: at,
-    history: [...task.history, { id: crypto.randomUUID(), at, done }],
-    subtasks: task.subtasks.map((row) => (row.deletedAt ? row : setSubtaskDone(row, done, at))),
+    history: [
+      ...task.history,
+      { id: crypto.randomUUID(), at, done, ...(planGroupId !== undefined ? { planGroupId } : {}) },
+    ],
+    subtasks: task.subtasks.map((row) =>
+      row.deletedAt ? row : setSubtaskDone(row, done, at, planGroupId),
+    ),
   };
 }
 export function changeSubtask(
@@ -153,6 +204,7 @@ export function changeSubtask(
   id: string,
   patch: Partial<Task['subtasks'][number]>,
   at = new Date().toISOString(),
+  planGroupId?: string | null,
 ) {
   return normalizeTask(
     {
@@ -162,6 +214,8 @@ export function changeSubtask(
     },
     task,
     at,
+    false,
+    planGroupId,
   );
 }
 /** Facts for a date, independently of a subtask's later current state. */
@@ -181,4 +235,29 @@ export function taskDaySubtasks(task: Task, day: string, today: string) {
         subtaskDay(row, day) !== null ||
         (day === today && !row.completedAt && !row.history.length)),
   );
+}
+
+/** Explicit slot provenance only: never guess an old event's slot from its clock time. */
+export function subtaskSlot(
+  row: Task['subtasks'][number],
+  day: string,
+  planGroupId: string | null,
+) {
+  const events = row.history.filter(
+    (event) =>
+      businessDateKey(Date.parse(event.at)) === day &&
+      (planGroupId === null ? event.planGroupId == null : event.planGroupId === planGroupId),
+  );
+  return events.at(-1)?.done ?? null;
+}
+export function taskSlotSubtasks(
+  task: Task,
+  day: string,
+  planGroupId: string | null,
+  historyOnly = false,
+) {
+  return task.subtasks.filter((row) => {
+    const fact = subtaskSlot(row, day, planGroupId);
+    return historyOnly ? fact !== null : !row.deletedAt && (!row.done || fact !== null);
+  });
 }

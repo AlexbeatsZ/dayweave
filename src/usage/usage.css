@@ -89,7 +89,7 @@
   border: 1px solid var(--line);
   border-left: 3px solid var(--activity-color);
   border-radius: 10px;
-  background: var(--bg);
+  background: color-mix(in srgb, var(--activity-color) 9%, var(--bg));
   color: inherit;
   text-align: left;
   cursor: pointer;
