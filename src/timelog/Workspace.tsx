@@ -71,17 +71,6 @@ export default function Workspace({
   const [busy, setBusy] = useState(false);
   const pendingWrites = useRef(0);
   useEffect(() => {
-    const back = (event: Event) => {
-      if (editor) setEditor(null);
-      else if (confirmation) setConfirmation(null);
-      else return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    };
-    document.addEventListener('clearlist:back', back, true);
-    return () => document.removeEventListener('clearlist:back', back, true);
-  }, [editor, confirmation]);
-  useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(null), notice.error ? 10000 : 3500);
     return () => clearTimeout(timer);

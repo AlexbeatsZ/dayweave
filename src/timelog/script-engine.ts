@@ -14,7 +14,13 @@ import {
 } from 'quickjs-emscripten-core';
 import type { ScriptOutcome, ScriptParam } from './domain.js';
 import type { ScriptPeriod } from './script-api.js';
-import { scriptMeta, scriptOutcome, scriptUtil, type ScriptMeta } from './script-util.js';
+import {
+  scriptMeta,
+  scriptOutcome,
+  scriptUtil,
+  scriptUtilFor,
+  type ScriptMeta,
+} from './script-util.js';
 
 /** Answers `ctx.<method>(query)`; throws to reject the call inside the script. */
 export type ScriptHost = (method: string, query: unknown) => unknown;
@@ -82,6 +88,7 @@ function message(vm: QuickJSContext, handle: QuickJSHandle) {
 
 /** One loaded script module; `run` judges one period at a time. Dispose when finished. */
 export class LoadedScript {
+  private util = scriptUtil;
   private host: ScriptHost = () => {
     throw new Error('没有可用的数据');
   };
@@ -108,7 +115,7 @@ export class LoadedScript {
           reply = {
             value: name.startsWith('util.')
               ? (
-                  scriptUtil[name.slice(5) as keyof typeof scriptUtil] as (
+                  (script?.util ?? scriptUtil)[name.slice(5) as keyof typeof scriptUtil] as (
                     ...a: unknown[]
                   ) => unknown
                 )(...(args as unknown[]))
@@ -165,18 +172,20 @@ export class LoadedScript {
   /** Synchronous: every data call is answered from memory by `host`. */
   run(period: ScriptPeriod, params: Record<string, ScriptParam>, host: ScriptHost): ScriptRun {
     const { vm, runtime } = this;
+    this.util = scriptUtilFor(period);
     this.host = host;
-    runtime.setInterruptHandler(deadline());
-    const started = vm.evalCode(
-      `__run(${JSON.stringify(JSON.stringify(period))}, ${JSON.stringify(JSON.stringify(params))})`,
-    );
-    if (started.error) {
-      const error = message(vm, started.error);
-      started.error.dispose();
-      return { error, logs: [] };
-    }
-    const promise = started.value;
+    let promise: QuickJSHandle | undefined;
     try {
+      runtime.setInterruptHandler(deadline());
+      const started = vm.evalCode(
+        `__run(${JSON.stringify(JSON.stringify(period))}, ${JSON.stringify(JSON.stringify(params))})`,
+      );
+      if (started.error) {
+        const error = message(vm, started.error);
+        started.error.dispose();
+        return { error, logs: [] };
+      }
+      promise = started.value;
       const jobs = runtime.executePendingJobs();
       if (jobs.error) {
         const error = message(vm, jobs.error);
@@ -197,7 +206,8 @@ export class LoadedScript {
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error), logs: this.logs() };
     } finally {
-      promise.dispose();
+      promise?.dispose();
+      this.util = scriptUtil;
       this.host = () => {
         throw new Error('没有可用的数据');
       };

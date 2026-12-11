@@ -506,8 +506,14 @@ export function deleteActivity(state: State, id: string, at = Date.now()): State
 export const dayKey = (date: Date | number) => businessDateKey(Number(date));
 export const dayStart = (key: string) => businessDayStart(key);
 export const shiftDay = (key: string, offset: number) => zoneShiftDay(key, offset);
-export function dayRange(key: string): Span {
-  return { start: dayStart(key), end: dayStart(shiftDay(key, 1)) };
+export type GoalTimeSettings = { timeZone: string; dayStartsAt?: string };
+function goalDayStart(key: string, settings?: GoalTimeSettings) {
+  return settings
+    ? businessDayStart(key, settings.timeZone, settings.dayStartsAt ?? '00:00')
+    : dayStart(key);
+}
+export function dayRange(key: string, settings?: GoalTimeSettings): Span {
+  return { start: goalDayStart(key, settings), end: goalDayStart(shiftDay(key, 1), settings) };
 }
 /**
  * The trigger button counts an occurrence; the action button counts an occurrence handled
@@ -553,9 +559,9 @@ export function countBehavior(
       : [...reviews, row],
   };
 }
-export function weekRange(key: string): Span {
+export function weekRange(key: string, settings?: GoalTimeSettings): Span {
   const start = shiftDay(key, 1 - weekday(key));
-  return { start: dayStart(start), end: dayStart(shiftDay(start, 7)) };
+  return { start: goalDayStart(start, settings), end: goalDayStart(shiftDay(start, 7), settings) };
 }
 export function clipped(spans: Span[], range: Span): Span[] {
   return spans
@@ -597,8 +603,8 @@ export function stats(state: State, range: Span) {
     count: records.length,
   };
 }
-export const goalRange = (goal: Pick<Goal, 'period'>, key: string) =>
-  goal.period === 'week' ? weekRange(key) : dayRange(key);
+export const goalRange = (goal: Pick<Goal, 'period'>, key: string, settings?: GoalTimeSettings) =>
+  goal.period === 'week' ? weekRange(key, settings) : dayRange(key, settings);
 /** The day, or the week's Monday, that names the period containing `key`. */
 export const goalPeriodKey = (goal: Pick<Goal, 'period'>, key: string) =>
   goal.period === 'week' ? shiftDay(key, 1 - weekday(key)) : key;
@@ -612,8 +618,12 @@ export function matchedMinutes(state: State, rules: RecordRule[], range: Span): 
     ) / 60000
   );
 }
-export const goalProgress = (state: State, goal: TimeGoal, key: string) =>
-  matchedMinutes(state, goal.rules, goalRange(goal, key));
+export const goalProgress = (
+  state: State,
+  goal: TimeGoal,
+  key: string,
+  settings?: GoalTimeSettings,
+) => matchedMinutes(state, goal.rules, goalRange(goal, key, settings));
 export const formatDuration = (ms: number) => {
   const minutes = Math.floor(Math.max(0, ms) / 60000);
   return minutes < 60
@@ -637,6 +647,7 @@ export function goalStatus(
   key: string,
   now = Date.now(),
   tasks: GoalTask[] = [],
+  settings?: GoalTimeSettings,
 ) {
   if (goal.kind === 'experience')
     return {
@@ -648,7 +659,7 @@ export function goalStatus(
       reached: 0,
       levels: 0,
     };
-  const settled = now >= goalRange(goal, key).end;
+  const settled = now >= goalRange(goal, key, settings).end;
   if (goal.kind === 'behaviorRule') {
     const review = behaviorReview(state, goal.id, key);
     return {
@@ -690,11 +701,13 @@ export function goalStatus(
         Object.keys(task.dates).some((date) => date !== '∞' && date >= first && date <= last) &&
         task.tags.includes(goal.taskTag),
     );
+    const taskDay = (at: string) =>
+      settings
+        ? businessDateKey(Date.parse(at), settings.timeZone, settings.dayStartsAt ?? '00:00')
+        : dayKey(Date.parse(at));
     progress = due.filter((task) => {
-      const events = task.history?.filter((event) => dayKey(Date.parse(event.at)) <= last);
-      return (
-        events?.at(-1)?.done ?? (!!task.completedAt && dayKey(Date.parse(task.completedAt)) <= last)
-      );
+      const events = task.history?.filter((event) => taskDay(event.at) <= last);
+      return events?.at(-1)?.done ?? (!!task.completedAt && taskDay(task.completedAt) <= last);
     }).length;
     target = due.length;
     within = target > 0 && progress === target;
@@ -703,7 +716,7 @@ export function goalStatus(
     target = 1;
     within = progress === 1;
   } else {
-    progress = goalProgress(state, goal, key);
+    progress = goalProgress(state, goal, key, settings);
     target = goal.minutes;
     within = goal.comparison === 'atMost' ? progress <= goal.minutes : progress >= goal.minutes;
   }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { validatePlanGroup } from './plan-groups.js';
+import { validatePlanGroup, validatePlanGroupClocks } from './plan-groups.js';
 import { mergeTaskEntity } from './task-merge.js';
 import { migrateTaskState } from './task-migration.js';
 import { validateCron } from './task-cron.js';
@@ -55,6 +55,8 @@ import { moveOrder } from './order.js';
 import { scheduleSchema, emptySchedule, mergeSchedule, zoneSchema } from './schedule.js';
 import {
   businessDateKey,
+  getDayStart,
+  getTimeZone,
   weekday,
   shiftDay as shiftCalendarDay,
   DAY_START_PATTERN,
@@ -345,9 +347,11 @@ export const stateFields = z
     const lists = new Set(state.lists.map((x) => x.id));
     if (!lists.has('inbox'))
       ctx.addIssue({ code: 'custom', path: ['lists'], message: '缺少默认分组' });
+    const { dayStartsAt = '00:00' } = state.settings;
     for (const group of state.planGroups) {
+      if (group.deletedAt) continue;
       try {
-        validatePlanGroup(group, state.settings.dayStartsAt ?? '00:00');
+        validatePlanGroupClocks(group, dayStartsAt);
       } catch (error) {
         ctx.addIssue({ code: 'custom', path: ['planGroups'], message: String(error) });
       }
@@ -516,6 +520,10 @@ export function taskPlanGroup(
 export function newPlanGroup(
   date: string,
   input: Partial<Pick<PlanGroup, 'title' | 'minutes' | 'from' | 'until' | 'note' | 'order'>>,
+  { dayStartsAt = '00:00', timeZone }: Pick<AppState['settings'], 'dayStartsAt' | 'timeZone'> = {
+    dayStartsAt: getDayStart(),
+    timeZone: getTimeZone(),
+  },
 ): PlanGroup {
   const at = now();
   const group = planGroupSchema.parse({
@@ -531,7 +539,7 @@ export function newPlanGroup(
     updatedAt: at,
     deletedAt: null,
   });
-  validatePlanGroup(group);
+  validatePlanGroup(group, dayStartsAt, timeZone);
   return group;
 }
 /** Removing a section keeps its tasks on the same day, outside any section. */

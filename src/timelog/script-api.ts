@@ -1,13 +1,12 @@
-import { planGroupBounds } from '../plan-groups.js';
-import { slotIds } from '../task-domain.js';
+import { calendarOccurrences } from '../event-domain.js';
+import { readPlanGroupBounds } from '../plan-groups.js';
+import { liveSubtasks, slotIds, taskCompleted } from '../task-domain.js';
 /**
  * The read-only data a goal script can ask for (docs/goal-scripts.md). Every method here is a
- * pure function of saved data so the worker transport, the editor's test run and the unit
- * tests share one implementation. Times are epoch milliseconds; spans are clipped to the
- * requested range, which defaults to the judged period.
+ * pure function of saved data so the center and the editor's test run share one implementation.
+ * Times are epoch milliseconds; query ranges default to the judged period.
  */
-import type { AppState, PlanGroup, Task, TaskList } from '../model.js';
-import { courseOccurrences, type Schedule } from '../schedule.js';
+import type { AppState, Task } from '../model.js';
 import { getDayStart, getTimeZone } from '../timezone.js';
 import type { InputState, UsageEvent } from '../usage/domain.js';
 import {
@@ -22,17 +21,14 @@ import {
   RESULT_PERIODS,
   shiftDay,
   type Goal,
+  type GoalTimeSettings,
   type Span,
-  type State,
 } from './domain.js';
 
-export type ScriptData = {
-  timelog: State;
-  tasks: Task[];
-  lists: TaskList[];
-  planGroups: PlanGroup[];
-  schedule: Schedule;
-};
+export type ScriptData = Pick<
+  AppState,
+  'timelog' | 'tasks' | 'lists' | 'planGroups' | 'calendarEvents' | 'settings'
+>;
 export type ScriptPeriod = {
   key: string;
   kind: 'day' | 'week';
@@ -81,9 +77,10 @@ export function scriptPeriod(
   goal: { period: 'day' | 'week' },
   key: string,
   now: number,
+  settings: GoalTimeSettings = { timeZone: getTimeZone(), dayStartsAt: getDayStart() },
 ): ScriptPeriod {
   const first = goalPeriodKey(goal, key);
-  const range = goalRange(goal, key);
+  const range = goalRange(goal, key, settings);
   const count = goal.period === 'week' ? 7 : 1;
   return {
     key: first,
@@ -91,11 +88,11 @@ export function scriptPeriod(
     ...range,
     settled: now >= range.end,
     now,
-    timeZone: getTimeZone(),
-    dayStartsAt: getDayStart(),
+    timeZone: settings.timeZone,
+    dayStartsAt: settings.dayStartsAt ?? '00:00',
     days: Array.from({ length: count }, (_, index) => {
       const date = shiftDay(first, index);
-      return { date, ...dayRange(date) };
+      return { date, ...dayRange(date, settings) };
     }),
   };
 }
@@ -165,6 +162,8 @@ export function scriptActivities(data: ScriptData) {
     .filter(activeActivity)
     .map(({ id, name, nature, color, archived }) => ({ id, name, nature, color, archived }));
 }
+const scriptSubtasks = (task: Task) =>
+  liveSubtasks(task).map(({ title, done }) => ({ title, done }));
 export function scriptTasks(data: ScriptData, _period: ScriptPeriod, query: TaskQuery = {}) {
   const lists = new Map(data.lists.map((row) => [row.id, row.name]));
   const slots = new Map(data.planGroups.map((row) => [row.id, row.title]));
@@ -180,7 +179,7 @@ export function scriptTasks(data: ScriptData, _period: ScriptPeriod, query: Task
               (!query.dueFrom || date >= query.dueFrom) &&
               (!query.dueTo || date <= query.dueTo),
           )) &&
-        (query.completed === undefined || !!task.completedAt === query.completed),
+        (query.completed === undefined || taskCompleted(task) === query.completed),
     )
     .map((task) => ({
       id: task.id,
@@ -202,7 +201,7 @@ export function scriptTasks(data: ScriptData, _period: ScriptPeriod, query: Task
       estimatedMinutes: task.estimatedMinutes ?? null,
       actualMinutes: task.actualMinutes ?? null,
       difficulty: task.difficulty,
-      subtasks: task.subtasks.map(({ title, done }) => ({ title, done })),
+      subtasks: scriptSubtasks(task),
       createdAt: Date.parse(task.createdAt),
       completedAt: instant(task.completedAt),
     }));
@@ -219,7 +218,7 @@ export function scriptSlots(
     .filter((row) => !row.deletedAt && row.date >= from && row.date <= to)
     .sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order)
     .map((row) => {
-      const bounds = planGroupBounds(row, period.dayStartsAt, period.timeZone);
+      const bounds = readPlanGroupBounds(row, period.dayStartsAt, period.timeZone);
       const end = bounds?.end ?? null;
       return {
         id: row.id,
@@ -231,47 +230,45 @@ export function scriptSlots(
         until: row.until,
         end,
         start: row.from
-          ? bounds!.start
+          ? (bounds?.start ?? null)
           : end !== null && row.minutes !== null
             ? end - row.minutes * 60000
             : null,
       };
     });
 }
+const isCourse = (event: ScriptData['calendarEvents'][number]) =>
+  event.type === 'course' && !event.deletedAt;
 export function scriptClasses(data: ScriptData, period: ScriptPeriod, query: RangeQuery = {}) {
   const range = queryRange(query, period);
-  return courseOccurrences(data.schedule, range.start, range.end).map((row) => ({
-    name: row.name,
-    teacher: row.teacher,
-    location: row.location,
-    start: row.start,
-    end: row.end,
-  }));
+  return calendarOccurrences(data.calendarEvents.filter(isCourse), range.start, range.end).map(
+    ({ name, teacher, location, start, end }) => ({ name, teacher, location, start, end }),
+  );
+}
+function scriptReadableGoal(goal: Goal) {
+  return (
+    !goal.archived &&
+    goal.kind !== 'script' &&
+    goal.kind !== 'behaviorRule' &&
+    goal.kind !== 'experience'
+  );
 }
 /** Statuses of the other graded (non-script) goals for the same period. */
 export function scriptGoals(data: ScriptData, period: ScriptPeriod) {
-  return data.timelog.goals
-    .filter(
-      (goal) =>
-        !goal.archived &&
-        goal.kind !== 'script' &&
-        goal.kind !== 'behaviorRule' &&
-        goal.kind !== 'experience',
-    )
-    .map((goal) => {
-      const status = goalStatus(data.timelog, goal, period.key, period.now, data.tasks);
-      return {
-        id: goal.id,
-        name: goal.name,
-        group: goal.group ?? '',
-        kind: goal.kind ?? 'time',
-        period: goal.period,
-        met: status.met,
-        within: status.within,
-        progress: status.progress,
-        target: status.target,
-      };
-    });
+  return data.timelog.goals.filter(scriptReadableGoal).map((goal) => {
+    const status = goalStatus(data.timelog, goal, period.key, period.now, data.tasks, period);
+    return {
+      id: goal.id,
+      name: goal.name,
+      group: goal.group ?? '',
+      kind: goal.kind ?? 'time',
+      period: goal.period,
+      met: status.met,
+      within: status.within,
+      progress: status.progress,
+      target: status.target,
+    };
+  });
 }
 /** Automatic records (app/web/unlock/media observations) matching `query`, clipped to range. */
 export function scriptUsage(events: UsageEvent[], range: Span, query: UsageQuery = {}) {
@@ -347,20 +344,54 @@ export function resultPeriods(goal: { period: 'day' | 'week' }, today: string) {
   const count = RESULT_PERIODS[goal.period];
   return Array.from({ length: count }, (_, index) => shiftDay(last, (index - count + 1) * step));
 }
-/** Changes whenever data a script can read changes (automatic records excluded). */
-export function dataStamp(state: Pick<AppState, 'timelog' | 'tasks' | 'planGroups' | 'schedule'>) {
-  let stamp = 0;
-  for (const row of state.timelog.records) stamp = Math.max(stamp, row.updatedAt);
-  for (const row of state.timelog.goals)
-    if (row.kind !== 'script' && row.kind !== 'experience') stamp = Math.max(stamp, row.updatedAt);
-  for (const row of state.tasks) stamp = Math.max(stamp, Date.parse(row.updatedAt));
-  for (const row of state.planGroups) stamp = Math.max(stamp, Date.parse(row.updatedAt));
-  return [
-    stamp,
-    state.timelog.records.length,
-    state.tasks.length,
-    state.planGroups.length,
-    state.timelog.timer?.id ?? '',
-    JSON.stringify(state.schedule).length,
-  ].join(':');
+/** Compare saved inputs by content. Usage is refreshed separately and script code/params use basis. */
+export function dataStamp(data: ScriptData) {
+  const { activities, records, timer, goals } = data.timelog;
+  return JSON.stringify({
+    timeZone: data.settings.timeZone,
+    dayStartsAt: data.settings.dayStartsAt ?? '00:00',
+    // Record activity names still resolve for archived and deleted activities.
+    activities: activities.map((row) => ({
+      id: row.id,
+      name: row.name,
+      ...(activeActivity(row) ? { nature: row.nature, color: row.color } : { hidden: true }),
+    })),
+    records: records.filter((row) => !row.deletedAt).map(({ updatedAt, deletedAt, ...row }) => row),
+    timer,
+    goals: goals
+      .filter(scriptReadableGoal)
+      .map(({ updatedAt, order, description, ...goal }) => goal),
+    lists: data.lists.map(({ id, name }) => ({ id, name })),
+    tasks: data.tasks
+      .filter((task) => !task.deletedAt)
+      .map((task) => ({
+        id: task.id,
+        title: task.title,
+        notes: task.notes,
+        tags: task.tags,
+        listId: task.listId,
+        dates: task.dates,
+        estimatedMinutes: task.estimatedMinutes ?? null,
+        actualMinutes: task.actualMinutes ?? null,
+        difficulty: task.difficulty,
+        subtasks: scriptSubtasks(task),
+        createdAt: task.createdAt,
+        completedAt: task.completedAt,
+        // ctx.goals() uses task completion history to judge earlier periods.
+        history: task.history.map(({ at, done }) => ({ at, done })),
+      })),
+    planGroups: data.planGroups.map(({ createdAt, updatedAt, ...row }) => row),
+    courses: data.calendarEvents.filter(isCourse).map((row) => ({
+      id: row.id,
+      title: row.title,
+      teacher: row.teacher,
+      location: row.location,
+      date: row.date,
+      allDay: row.allDay,
+      periods: row.periods,
+      durationDays: row.durationDays,
+      timeZone: row.timeZone,
+      precision: row.precision,
+    })),
+  });
 }

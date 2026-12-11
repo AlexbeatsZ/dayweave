@@ -138,6 +138,49 @@ test('script goal shows a separate status for every hour', async ({ page }) => {
   );
 });
 
+test('Android back and Escape close one goal dialog at a time and restore focus', async ({
+  page,
+}) => {
+  await seed(page);
+  await page.setViewportSize({ width: 390, height: 960 });
+  const add = page.getByRole('button', { name: '添加目标', exact: true });
+  await add.click();
+  const outer = page.getByRole('dialog', { name: '添加目标', exact: true });
+  const inner = page.getByRole('dialog', { name: '新建脚本', exact: true });
+  await outer.getByLabel('目标名称').fill('保留目标草稿');
+  await outer.getByLabel('判定方式').selectOption('script');
+  const newScript = outer.getByRole('button', { name: '新建脚本', exact: true });
+  const back = () =>
+    page.evaluate(() =>
+      document.dispatchEvent(new CustomEvent('clearlist:back', { cancelable: true })),
+    );
+  await newScript.click();
+  await expect(inner).toBeVisible();
+  expect(await back()).toBe(false);
+  await expect(inner).toHaveCount(0);
+  await expect(outer.getByLabel('目标名称')).toHaveValue('保留目标草稿');
+  await expect(newScript).toBeFocused();
+
+  await newScript.click();
+  await expect(inner).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(inner).toHaveCount(0);
+  await expect(outer.getByLabel('目标名称')).toHaveValue('保留目标草稿');
+  await expect(newScript).toBeFocused();
+  expect(await back()).toBe(false);
+  await expect(outer).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect(page.getByRole('button', { name: '手机目标', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  expect(await back()).toBe(false);
+  await expect(page.getByRole('button', { name: '手机待办', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+});
+
 test('goal cards show hub results; the editor test-runs scripts in the QuickJS sandbox with local records and usage', async ({
   page,
 }) => {

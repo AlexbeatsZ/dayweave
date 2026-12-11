@@ -1,7 +1,7 @@
 import { scriptPeriod, scriptSlots, scriptTasks } from '../src/timelog/script-api';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
@@ -15,10 +15,10 @@ import {
   stateSchema,
 } from '../src/model';
 import { subtaskSlot, taskSlotSubtasks } from '../src/task-domain';
-import { planGroupBounds } from '../src/plan-groups';
-import { setTimeZone, setDayStart } from '../src/timezone';
+import { planGroupBounds, readPlanGroupBounds } from '../src/plan-groups';
+import { getTimeZone, setTimeZone, setDayStart } from '../src/timezone';
 import { fromDocument, mergeDocuments, toDocument } from '../src/sync/document';
-import { applyDelta, diffState } from '../src/state-delta';
+import { applyDelta, commitState, diffState } from '../src/state-delta';
 import { FileStore } from '../electron/storage';
 import { StateService } from '../electron/state-service';
 import { startApi } from '../electron/api';
@@ -62,16 +62,9 @@ test('slot completion stays in its original slot after later work, undo, deletio
   assert.equal(removed.tasks[0].dates[day], afternoon.id);
   assert.equal(subtaskSlot(removed.tasks[0].subtasks[0], day, morning.id), true);
   const period = scriptPeriod({ period: 'day' }, day, Date.parse(`${day}T14:00:00+08:00`));
-  const data = {
-    timelog: saved.timelog,
-    tasks: saved.tasks,
-    lists: saved.lists,
-    planGroups: saved.planGroups,
-    schedule: saved.schedule,
-  };
-  assert.equal(scriptSlots(data, period)[0].start, Date.parse(`${day}T08:00:00+08:00`));
+  assert.equal(scriptSlots(saved, period)[0].start, Date.parse(`${day}T08:00:00+08:00`));
   assert.deepEqual(
-    new Set(scriptTasks(data, period)[0].slots[day] as string[]),
+    new Set(scriptTasks(saved, period)[0].slots[day] as string[]),
     new Set([morning.title, afternoon.title]),
   );
 });
@@ -129,6 +122,192 @@ test('slot ranges use the business boundary and DST wall clocks', () => {
   assert.equal(dst.end - dst.start, 2 * 3600000);
   setTimeZone('Asia/Shanghai');
   setDayStart('04:00');
+});
+
+test('slot ranges check resolved instants and keep Temporal compatible handling', () => {
+  const zone = 'America/New_York';
+  const spring = { date: '2026-03-08', from: '02:30' };
+  assert.throws(() => planGroupBounds({ ...spring, until: '03:00' }, '00:00', zone), /夏令时/);
+  assert.throws(
+    () => planGroupBounds({ ...spring, from: '02:00', until: '03:00' }, '00:00', zone),
+    /夏令时/,
+  );
+  assert.throws(
+    () => planGroupBounds({ ...spring, from: '03:00', until: '04:00' }, '02:30', zone),
+    /夏令时/,
+  );
+  assert.throws(
+    () => planGroupBounds({ date: '2026-03-07', from: '23:00', until: '02:30' }, '03:00', zone),
+    /夏令时/,
+  );
+  assert.deepEqual(planGroupBounds({ ...spring, until: '04:00' }, '00:00', zone), {
+    start: Date.parse('2026-03-08T07:30:00Z'),
+    end: Date.parse('2026-03-08T08:00:00Z'),
+  });
+  assert.deepEqual(
+    planGroupBounds({ date: '2026-11-01', from: '01:30', until: '02:00' }, '00:00', zone),
+    {
+      start: Date.parse('2026-11-01T05:30:00Z'),
+      end: Date.parse('2026-11-01T07:00:00Z'),
+    },
+  );
+  assert.deepEqual(
+    planGroupBounds({ date: '2026-03-07', from: '23:00', until: '03:00' }, '03:00', zone),
+    {
+      start: Date.parse('2026-03-08T04:00:00Z'),
+      end: Date.parse('2026-03-08T07:00:00Z'),
+    },
+  );
+});
+
+test('state transitions and slot creation use the supplied settings zone', () => {
+  const previousZone = getTimeZone();
+  const state = stateWithActivities();
+  const settings = { ...state.settings, dayStartsAt: '00:00', timeZone: 'Asia/Shanghai' };
+  const fields = { title: '凌晨', from: '02:30', until: '03:00' };
+  const date = '2026-03-08';
+  try {
+    setTimeZone('America/New_York');
+    const group = newPlanGroup(date, fields, settings);
+    const saved = commitState(state, { ...state, settings, planGroups: [group] });
+    assert.deepEqual(saved.planGroups, [group]);
+
+    setTimeZone('Asia/Shanghai');
+    const newSettings = { ...settings, timeZone: 'America/New_York' };
+    assert.throws(() => newPlanGroup(date, fields, newSettings), /夏令时/);
+    assert.throws(() => commitState(saved, { ...saved, settings: newSettings }), /夏令时/);
+    assert.deepEqual(
+      commitState(saved, { ...deletePlanGroup(saved, group.id), settings: newSettings }).settings,
+      newSettings,
+    );
+
+    const receiver = stateSchema.parse({ ...state, settings: newSettings });
+    const legacyIncoming = fromDocument(toDocument({ ...receiver, planGroups: [group] }), receiver);
+    assert.throws(() => commitState(receiver, legacyIncoming), /夏令时/);
+    assert.doesNotThrow(() => commitState(legacyIncoming, legacyIncoming));
+    const { dayStartsAt: _explicitBoundary, ...implicitSettings } = legacyIncoming.settings;
+    assert.doesNotThrow(() =>
+      commitState(legacyIncoming, { ...legacyIncoming, settings: implicitSettings }),
+    );
+  } finally {
+    setTimeZone(previousZone);
+  }
+});
+
+test('legacy slots that fail instant validation remain readable, editable and deletable', async () => {
+  const root = path.join(os.tmpdir(), '.agents');
+  await mkdir(root, { recursive: true });
+  const directory = await mkdtemp(path.join(root, 'dayweave-old-slot-'));
+  const storage = new FileStore(directory);
+  const service = new StateService(storage);
+  const state = stateWithActivities();
+  const settings = { ...state.settings, timeZone: 'America/New_York', dayStartsAt: '03:00' };
+  const group = newPlanGroup('2026-03-07', { title: '旧夜间计划', minutes: 20 }, settings);
+  const legacy = { ...group, until: '02:30' };
+  const task = newTask('旧档案任务', { dates: { [legacy.date]: legacy.id } });
+  const raw = JSON.stringify({ ...state, settings, planGroups: [legacy], tasks: [task] });
+  try {
+    await writeFile(storage.file, raw);
+    await writeFile(storage.backup, JSON.stringify(state));
+    const loaded = await service.snapshot();
+    assert.equal(loaded.recovered, false);
+    assert.equal(await readFile(storage.file, 'utf8'), raw);
+    assert.deepEqual(loaded.state.planGroups, [legacy]);
+    assert.equal(loaded.state.tasks[0].dates[legacy.date], legacy.id);
+    assert.equal(readPlanGroupBounds(legacy, settings.dayStartsAt, settings.timeZone), undefined);
+    assert.equal(readPlanGroupBounds(group, settings.dayStartsAt, settings.timeZone), null);
+
+    const edited = await service.mutate((current) => ({
+      ...current,
+      planGroups: [{ ...current.planGroups[0], note: '保留原时间' }],
+    }));
+    assert.deepEqual(edited.state.planGroups, [{ ...legacy, note: '保留原时间' }]);
+    assert.equal(await readFile(storage.backup, 'utf8'), raw);
+    await assert.rejects(
+      service.mutate((current) => ({ ...current, planGroups: [{ ...legacy, until: '02:45' }] })),
+      /夏令时/,
+    );
+    await assert.rejects(
+      service.mutate((current) => ({
+        ...current,
+        planGroups: [...current.planGroups, { ...legacy, id: 'new-slot' }],
+      })),
+      /夏令时/,
+    );
+
+    const removed = await service.mutate((current) => deletePlanGroup(current, legacy.id));
+    assert.ok(removed.state.planGroups[0].deletedAt);
+    assert.equal(removed.state.planGroups[0].until, legacy.until);
+    assert.equal(removed.state.tasks[0].dates[legacy.date], null);
+    await assert.rejects(
+      service.mutate((current) => ({ ...current, planGroups: [legacy] })),
+      /夏令时/,
+    );
+    const repaired = await service.mutate((current) => ({
+      ...current,
+      planGroups: [{ ...legacy, until: '03:00' }],
+    }));
+    assert.equal(repaired.state.planGroups[0].until, '03:00');
+  } finally {
+    service.dispose();
+    await service.flush();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('HTTP rejects invalid effective slot ranges and settings changes atomically', async () => {
+  const root = path.join(os.tmpdir(), '.agents');
+  await mkdir(root, { recursive: true });
+  const directory = await mkdtemp(path.join(root, 'dayweave-slot-time-zone-'));
+  const service = new StateService(new FileStore(directory));
+  await service.restore(stateWithActivities());
+  const api = await startApi(service, 0);
+  const request = async (method: string, route: string, body?: unknown, expected = 200) => {
+    const response = await fetch(api.info.url + route, {
+      method,
+      headers: {
+        Authorization: `Bearer ${api.info.token}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const value = await response.json();
+    assert.equal(response.status, expected, JSON.stringify(value));
+    return value.data;
+  };
+  try {
+    const timeZone = 'America/New_York';
+    const fields = { date: '2026-03-08', title: '凌晨', from: '02:30', until: '03:00' };
+    const original = await request('PATCH', '/settings', {
+      timeZone: 'Asia/Shanghai',
+      dayStartsAt: '00:00',
+    });
+    const shanghaiSlot = await request('POST', '/plan-groups', fields);
+    await request('PATCH', '/settings', { timeZone }, 400);
+    assert.deepEqual(await request('GET', '/settings'), original);
+    await request('DELETE', `/plan-groups/${shanghaiSlot.id}`);
+    await request('PATCH', '/settings', { timeZone });
+    await request('POST', '/plan-groups', fields, 400);
+    const nySlot = await request('POST', '/plan-groups', { ...fields, until: '04:00' });
+    await request('PATCH', `/plan-groups/${nySlot.id}`, { until: fields.until }, 400);
+    assert.deepEqual(await request('GET', `/plan-groups?date=${fields.date}`), [nySlot]);
+    await request('DELETE', `/plan-groups/${nySlot.id}`);
+
+    const lateSettings = await request('PATCH', '/settings', { dayStartsAt: '04:00' });
+    await request('POST', '/plan-groups', {
+      date: '2026-03-07',
+      title: '睡前',
+      from: '23:00',
+      until: '02:30',
+    });
+    await request('PATCH', '/settings', { dayStartsAt: '03:00' }, 400);
+    assert.deepEqual(await request('GET', '/settings'), lateSettings);
+  } finally {
+    await api.close();
+    service.dispose();
+    await service.flush();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test('real HTTP and CLI preserve multiple assignments and scoped completion after reloading the profile', async () => {

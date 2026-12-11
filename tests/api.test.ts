@@ -235,6 +235,47 @@ test('Event CRUD, RRULE and stale writes share the original authenticated state 
     assert.equal(tasks.data.total, 0);
   }));
 
+test('headless script trial reads current course events after independent edits and deletion', async () =>
+  fixture(async ({ request }) => {
+    const originalDate = '2026-11-05';
+    const movedDate = '2026-11-06';
+    const created = await request('POST', '/events', {
+      title: '原课程',
+      date: originalDate,
+      type: 'course',
+      location: '原教室',
+      periods: [
+        ['08:00', '08:45'],
+        ['08:55', '09:40'],
+      ],
+    });
+    assert.equal(created.status, 200);
+    const { data: event } = await created.json();
+    const code = `export default async ctx => ({ met: true, note: (await ctx.classes()).map(row => row.name + '/' + row.location).join(',') });`;
+    const trial = async (date: string) => {
+      const response = await request('POST', '/timelog/scripts/test', { code, date });
+      assert.equal(response.status, 200);
+      const { data } = await response.json();
+      assert.equal(data.error, undefined);
+      return data.outcome.note;
+    };
+    assert.equal(await trial(originalDate), '原课程/原教室');
+    assert.equal(
+      (
+        await request('PATCH', `/events/${event.id}`, {
+          title: '改期课程',
+          date: movedDate,
+          location: '新教室',
+        })
+      ).status,
+      200,
+    );
+    assert.equal(await trial(originalDate), '');
+    assert.equal(await trial(movedDate), '改期课程/新教室');
+    assert.equal((await request('DELETE', `/events/${event.id}`)).status, 200);
+    assert.equal(await trial(movedDate), '');
+  }));
+
 test('start-only record is a live timer and stopping closes the same record ID', async () =>
   fixture(async ({ request }) => {
     assert.equal((await request('POST', '/timelog/activities', { name: '专注记录' })).status, 201);

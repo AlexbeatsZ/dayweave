@@ -62,11 +62,17 @@ export default async function judge(ctx) {
 | `ctx.usage({ apps, search, kinds, devices, start, end })`            | 自动记录（各设备采集并同步的观测）。`apps` 是应用名的不区分大小写的片段（任一，例如 `bilibili`、`tencent.mm`），`search` 匹配窗口标题或网址，`kinds` 为 `app` / `web` / `unlock` / `media`，`devices` 是设备名或 ID。每条：`{ app, title, url, category, kind, device, deviceId, platform, start, end }`，已裁剪到范围 |
 | `ctx.tasks({ tag, dueFrom, dueTo, completed })`                      | 待办（不含已删除）。每条：`{ id, title, notes, tags, list, dates, slots, estimatedMinutes, actualMinutes, difficulty, subtasks, createdAt, completedAt }`，`createdAt` / `completedAt` 为时间戳                                                                                                                        |
 | `ctx.slots({ from, to })`                                            | 日计划时段，默认本周期的日期。每条：`{ id, date, title, note, minutes, from, until, start, end }`，明确from/until时返回真实start/end；旧仅until+minutes仍按结束时刻减计划分钟推算start                                                                                                                                 |
-| `ctx.classes({ start, end })`                                        | 课表中的上课时段：`{ name, teacher, location, start, end }`                                                                                                                                                                                                                                                            |
+| `ctx.classes({ start, end })`                                        | 与查询范围重叠的当前课程课次：`{ name, teacher, location, start, end }`                                                                                                                                                                                                                                                |
 | `ctx.activities()`                                                   | 当前可用活动：`{ id, name, nature, color, archived }`                                                                                                                                                                                                                                                                  |
 | `ctx.goals()`                                                        | 其他非脚本目标在本周期的状态：`{ id, name, group, kind, period, met, within, progress, target }`                                                                                                                                                                                                                       |
 
 桌面观察带 `inputState: 'active' | 'idle' | 'unknown'`。可传 `inputStates` 筛选任意多个状态。最近输入满 60 秒后标为空闲，旧记录与无输入遥测的来源标为未知。`includeForegroundOnly: true` 可读取达到原采集闲置阈值后仍在前台的记录。此类记录的 `foregroundOnly` 为 true。
+
+`ctx.tasks()` 只返回有效子任务。`completed` 按任务的当前完成状态筛选，旧任务的完成时间未知时，匹配 `completed: true` 的记录也可能返回 `completedAt: null`。
+
+`ctx.slots()` 遇到旧档案中无法换算为有效时间范围的时段时，保留该时段及其 `from`、`until`、`minutes` 等原始计划字段，并返回 `start: null, end: null`。
+
+`ctx.classes()` 每课次返回一条，按开始时间排序，使用 Event 的完整起止时间。多时段课程的首段至末段包含课间，计算净上课分钟时需要各段的实际起止。全天课次以日程时区的民用日起止计算。独立改期和删除会立即反映在查询结果中。
 
 ### ctx.util
 
@@ -94,7 +100,7 @@ export default async function judge(ctx) {
 
 - 脚本在 QuickJS（编译为 WebAssembly 的独立 JavaScript 引擎）中运行，除 `ctx` 外没有任何宿主能力：没有 `fetch`、网络、文件、`require`/`process`，也不能 `import` 其他模块；只能读取数据，不能写入。
 - 每次运行（包括数据调用）最多 5 秒，内存 64 MB，超时会停止；超时的脚本在修改脚本或参数之前不再重试。脚本代码最多 200 KB，脚本库最多 200 个脚本。
-- 同步中心为每个脚本目标保留最近 56 天（每周目标 14 周）的结果，写入同步数据分发；只有结果变化时才写入。当前周期和 36 小时内结束的周期每 5 分钟、以及数据变化后重算（覆盖其他设备晚到的自动记录）；更早的周期在记录、待办、时段、课表或其他目标变化，以及脚本或参数修改后重算。
+- 同步中心为每个脚本目标保留最近 56 天（每周目标 14 周）的结果，结果变化时写入同步数据分发。当前周期和 36 小时内结束的周期每 5 分钟重算，以覆盖晚到的自动记录。计时、活动、待办、清单、时段、课程、其他评分目标或业务日设置变化时，重算整个保留窗口。脚本或参数变更也会重算该目标的保留窗口。
 - 修改脚本或参数后，在同步中心重算前，目标显示“等待同步中心判定”；改名、分组或排序不影响结果。
 - 编辑器的“试运行”在本机用同一引擎运行，只使用本机已有的数据（自动记录可能比中心少），仅用于调试；保存后以同步中心的结果为准。
 - AI 接口读取脚本目标时，`met` 等字段来自中心的结果，另返回 `scriptName`、`scriptNote`、`scriptError`。

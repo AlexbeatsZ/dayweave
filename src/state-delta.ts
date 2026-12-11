@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { mergeTaskEntity } from './task-merge.js';
 import { normalizeTaskChanges, stateSchema, stateFields, type AppState } from './model.js';
+import { assertPlanGroupChanges } from './plan-groups.js';
 import { stable } from './sync/document.js';
 import { finishDueTimer, type State as TimeState } from './timelog/domain.js';
 import { assertTimeOccupancy } from './timelog/occupancy.js';
@@ -13,6 +14,7 @@ import { assertTimeOccupancy } from './timelog/occupancy.js';
 export function commitState(previous: AppState, next: AppState, receivedTime?: TimeState) {
   const normalized = normalizeTaskChanges(next, previous);
   const state = stateSchema.parse({ ...normalized, timelog: finishDueTimer(normalized.timelog) });
+  assertPlanGroupChanges(previous, state);
   assertTimeOccupancy(receivedTime ?? previous.timelog, state.timelog);
   return state;
 }

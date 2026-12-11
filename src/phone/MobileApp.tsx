@@ -1,7 +1,18 @@
-import { slotIds, slotValue, taskSlotSubtasks } from '../task-domain';
-import { planGroupBounds } from '../plan-groups';
+import { slotIds, slotValue, taskHasSlotFacts } from '../task-domain';
+import { readPlanGroupBounds } from '../plan-groups';
 import { useEffect, useRef, useState } from 'react';
-import { Check, CircleCheck, Clock3, Menu, Pause, Pencil, Play, Plus, X } from 'lucide-react';
+import {
+  Check,
+  CircleAlert,
+  CircleCheck,
+  Clock3,
+  Menu,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  X,
+} from 'lucide-react';
 import {
   finiteTaskDates,
   repeatingTaskIds,
@@ -53,12 +64,17 @@ const titles: Record<string, string> = {
   goals: '目标',
   stats: '统计',
 };
+type TaskDeletion = { id: string; deletedAt: string };
+type Slot = { group: PlanGroup | null; bounds: ReturnType<typeof readPlanGroupBounds> };
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 /** "约 90 分钟 · 15:00 前 · 任务约 70 分钟", whatever of it is known. */
-function planGroupMeta(group: PlanGroup, rows: Task[]) {
+function planGroupMeta(group: PlanGroup, rows: Task[], invalid: boolean) {
   const estimated = rows.reduce((sum, task) => sum + (task.estimatedMinutes ?? 0), 0);
+  const time =
+    group.from && group.until ? `${group.from}–${group.until}` : group.until && `${group.until} 前`;
   return [
     group.minutes && `约 ${group.minutes} 分钟`,
-    group.from && group.until ? `${group.from}–${group.until}` : group.until && `${group.until} 前`,
+    invalid ? '时间范围需修正' : time,
     estimated > 0 && `任务约 ${Math.round(estimated)} 分钟`,
   ]
     .filter(Boolean)
@@ -87,7 +103,10 @@ export function MobileApp() {
   const [statisticsPage, setStatisticsPage] = useState<StatisticsPage>('daily');
   const [statisticsDate, setStatisticsDate] = useState(dateKey());
   const [recordDate, setRecordDate] = useState<string>();
-  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: TaskDeletion; error?: boolean } | null>(
+    null,
+  );
+  const [undoing, setUndoing] = useState(false);
   const scroll = useRef<HTMLElement>(null);
   const today = dateKey(new Date(clock));
   const previousToday = useRef(today);
@@ -121,30 +140,27 @@ export function MobileApp() {
   const unfinished = tasks.filter((task) => !doneForDay(task));
   // Sections of the day's plan; overdue tasks from earlier days fall outside them.
   const planGroups = view === 'today' ? dayPlanGroups(data, day) : [];
-  const filled = [...planGroups.map((group) => group.id), '']
-    .map((id) => ({
-      group: planGroups.find((group) => group.id === id),
-      rows: tasks.filter((task) => {
+  const filled = [...planGroups, null]
+    .map((group) => {
+      const id = group?.id ?? null;
+      const bounds = group
+        ? readPlanGroupBounds(group, data.settings.dayStartsAt ?? '00:00', data.settings.timeZone)
+        : null;
+      const rows = tasks.filter((task) => {
         const ids = slotIds(task.dates[day]);
-        const slot = id || null;
-        const facts =
-          taskSlotSubtasks(task, day, slot, true).length > 0 ||
-          task.history.some(
-            (event) =>
-              (id ? event.planGroupId === id : event.planGroupId == null) &&
-              dateKey(new Date(event.at)) === day,
-          );
+        const facts = taskHasSlotFacts(task, day, id);
         if (!(id ? ids.includes(id) || facts : !ids.length || facts)) return false;
         return !doneForDay(task) || facts;
-      }),
-    }))
-    .filter((section) => section.rows.length);
+      });
+      return { group, bounds, rows };
+    })
+    .filter(({ bounds, rows }) => rows.length || bounds === undefined);
   // With no slot in use the day is a plain list, without a lone "未定时段" heading.
   const sections = filled.some((section) => section.group) ? filled : [];
   const ordered = sections.length ? sections.flatMap((section) => section.rows) : unfinished;
-  const ordinal = new Map(
-    [...new Set(ordered.map((task) => task.id))].map((id, index) => [id, index + 1]),
-  );
+  const ordinal = new Map<string, number>();
+  for (const task of ordered)
+    if (!taskCompleted(task) && !ordinal.has(task.id)) ordinal.set(task.id, ordinal.size + 1);
   const completed = tasks.filter(
     (task) => doneForDay(task) && !sections.some((section) => section.rows.includes(task)),
   );
@@ -276,10 +292,10 @@ export function MobileApp() {
     if (snapshot.loaded) setDay(dateKey());
   }, [snapshot.loaded, data.settings.timeZone]);
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || undoing) return;
     const timer = setTimeout(() => setToast(null), toast.undo ? 9000 : 4500);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, undoing]);
   useEffect(() => {
     const open = () => setSettings(true);
     const hash = () => {
@@ -298,14 +314,13 @@ export function MobileApp() {
   }, [snapshot.loaded]);
   useEffect(() => {
     const back = (event: Event) => {
-      if (settings) setSettings(false);
-      else if (selected) setSelected(null);
-      else if (view !== 'today') navigate('today');
-      else return;
+      if (event.defaultPrevented || document.querySelector('dialog[open]') || view === 'today')
+        return;
       event.preventDefault();
+      navigate('today');
     };
     const keyboard = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) back(event);
+      if (event.key === 'Escape') back(event);
       if (
         !phone &&
         event.key.toLowerCase() === 'n' &&
@@ -340,29 +355,65 @@ export function MobileApp() {
       else notice(error instanceof Error ? error.message : String(error));
     }
   }
-  function remove(task: Task) {
-    store.patchTask(task.id, { deletedAt: now() });
-    setSelected(null);
-    setToast({
-      text: '任务已删除',
-      undo: () => store.patchTask(task.id, { deletedAt: null }),
+  async function remove(task: Task) {
+    const deletedAt = now();
+    await store.transact((state) => {
+      const latest = state.tasks.find((row) => row.id === task.id);
+      if (!latest || latest.deletedAt) throw new Error('任务已删除，请刷新后再试。');
+      return {
+        ...state,
+        tasks: state.tasks.map((row) =>
+          row.id === task.id ? { ...row, deletedAt, updatedAt: deletedAt } : row,
+        ),
+      };
     });
+    setSelected((current) => (current === task.id ? null : current));
+    setToast({ text: '任务已删除', undo: { id: task.id, deletedAt } });
   }
-  function row(task: Task, rowDay = view === 'today' ? day : undefined, group?: PlanGroup | null) {
-    const bounds = group ? planGroupBounds(group) : null;
+  async function undoDelete({ id, deletedAt }: TaskDeletion) {
+    if (undoing) return;
+    setUndoing(true);
+    try {
+      await store.transact((state) => {
+        const latest = state.tasks.find((row) => row.id === id);
+        if (!latest || latest.deletedAt !== deletedAt)
+          throw new Error('任务状态已变化，请重新查看。');
+        return {
+          ...state,
+          tasks: state.tasks.map((row) =>
+            row.id === id ? { ...row, deletedAt: null, updatedAt: now() } : row,
+          ),
+        };
+      });
+      notice('任务已恢复');
+    } catch (error) {
+      setToast({ text: `撤销失败：${errorText(error)}`, error: true });
+    } finally {
+      setUndoing(false);
+    }
+  }
+  function row(task: Task, rowDay = view === 'today' ? day : undefined, slot?: Slot) {
+    const historicalSlot =
+      !!slot && (slot.bounds === undefined || (!!slot.bounds && slot.bounds.end <= clock));
     return (
       <TaskRow
-        key={`${task.id}:${rowDay ?? ''}:${group?.id ?? ''}`}
+        key={`${task.id}:${rowDay ?? ''}:${slot?.group?.id ?? ''}`}
         task={task}
         repeating={repeating.has(task.id)}
+        today={today}
         day={rowDay}
-        planGroupId={group === null ? null : group?.id}
-        slotHistory={!!bounds && bounds.end <= clock}
+        planGroupId={slot ? (slot.group?.id ?? null) : undefined}
+        slotBounds={slot?.bounds}
+        slotHistory={historicalSlot}
         index={ordinal.get(task.id)}
-        onMove={taskCompleted(task) || (!!bounds && bounds.end <= clock) ? undefined : moveTask}
+        onMove={taskCompleted(task) || historicalSlot ? undefined : moveTask}
         selected={task.id === selected}
         onSelect={setSelected}
-        onDelete={remove}
+        onDelete={(task) =>
+          void remove(task).catch((error) =>
+            setToast({ text: `删除失败：${errorText(error)}`, error: true }),
+          )
+        }
         onTrack={track}
       />
     );
@@ -511,11 +562,12 @@ export function MobileApp() {
                 </button>
               )}
             </div>
-            {tasks.length ? (
+            {tasks.length || sections.length ? (
               sections.length ? (
                 <div className="plan-groups">
-                  {sections.map(({ group, rows }) =>
-                    group ? (
+                  {sections.map((slot) => {
+                    const { group, bounds, rows } = slot;
+                    return group ? (
                       <section
                         className="plan-group"
                         key={group.id}
@@ -524,7 +576,7 @@ export function MobileApp() {
                         <header>
                           <Clock3 size={15} aria-hidden />
                           <h3>{group.title}</h3>
-                          <span>{planGroupMeta(group, rows)}</span>
+                          <span>{planGroupMeta(group, rows, bounds === undefined)}</span>
                           <button
                             className="icon-button"
                             aria-label={`编辑时段 ${group.title}`}
@@ -534,20 +586,20 @@ export function MobileApp() {
                           </button>
                         </header>
                         {group.note && <p className="plan-group-note">{group.note}</p>}
-                        {rows.map((task) => row(task, day, group))}
+                        {rows.map((task) => row(task, day, slot))}
                       </section>
                     ) : (
                       <section className="plan-group unscheduled" key="" aria-label="未定时段">
                         <header>
                           <h3>未定时段</h3>
                         </header>
-                        {rows.map((task) => row(task, day, null))}
+                        {rows.map((task) => row(task, day, slot))}
                       </section>
-                    ),
-                  )}
+                    );
+                  })}
                 </div>
               ) : (
-                tasks.filter((task) => !doneForDay(task)).map((task) => row(task))
+                unfinished.map((task) => row(task))
               )
             ) : (
               <div className="phone-empty">
@@ -774,17 +826,12 @@ export function MobileApp() {
       )}
       {settings && <Settings onClose={() => setSettings(false)} onMessage={notice} />}
       {toast && (
-        <div className="phone-toast" role="status">
-          <Check size={17} />
+        <div className="phone-toast" role={toast.error ? 'alert' : 'status'}>
+          {toast.error ? <CircleAlert size={17} /> : <Check size={17} />}
           <span>{toast.text}</span>
           {toast.undo && (
-            <button
-              onClick={() => {
-                toast.undo?.();
-                setToast(null);
-              }}
-            >
-              撤销
+            <button disabled={undoing} onClick={() => void undoDelete(toast.undo!)}>
+              {undoing ? '正在撤销…' : '撤销'}
             </button>
           )}
           <button className="icon-button" aria-label="关闭提示" onClick={() => setToast(null)}>

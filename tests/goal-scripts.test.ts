@@ -2,7 +2,8 @@ import { stateWithActivities } from './fixtures/activities';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { newTask, type AppState } from '../src/model';
+import { deleteEvent, newEvent, saveEvent } from '../src/event-domain';
+import { newTask, stateSchema, type AppState } from '../src/model';
 import { fromDocument, isDocumentKey, toDocument } from '../src/sync/document';
 import {
   goalResultId,
@@ -16,7 +17,9 @@ import {
   type State,
 } from '../src/timelog/domain';
 import {
+  dataStamp,
   queryRange,
+  scriptClasses,
   scriptGoals,
   scriptHost,
   scriptPeriod,
@@ -24,10 +27,10 @@ import {
   scriptSlots,
   scriptTasks,
   scriptUsage,
-  type ScriptData,
   type ScriptPeriod,
 } from '../src/timelog/script-api';
 import { LoadedScript } from '../src/timelog/script-engine';
+import { testScript } from '../src/timelog/script-test';
 import {
   intersect,
   minutes,
@@ -110,13 +113,6 @@ function fixture(): AppState {
   ];
   return state;
 }
-const data = (state: AppState): ScriptData => ({
-  timelog: state.timelog,
-  tasks: state.tasks,
-  lists: state.lists,
-  planGroups: state.planGroups,
-  schedule: state.schedule,
-});
 const usage = (
   app: string,
   from: string,
@@ -155,7 +151,7 @@ async function runCode(code: string, state: AppState, events: UsageEvent[], valu
     return script.run(
       period,
       resolveParams(script.meta.params, values),
-      scriptHost(data(state), period, () => events),
+      scriptHost(state, period, () => events),
     );
   } finally {
     script.dispose();
@@ -197,26 +193,26 @@ test('records are period-scoped, clipped and filterable by activity name, tags a
   const period = scriptPeriod({ period: 'day' }, DAY, at('12:00', '2026-11-04'));
   assert.equal(period.start, at('04:00'));
   assert.equal(period.settled, true);
-  const all = scriptRecords(data(state), period);
+  const all = scriptRecords(state, period);
   assert.deepEqual(
     all.map((row) => row.id),
     ['study-am', 'scroll', 'rest', 'scroll-late'],
   );
   assert.deepEqual(
-    scriptRecords(data(state), period, { activities: ['学习'] }).map((row) => row.minutes),
+    scriptRecords(state, period, { activities: ['学习'] }).map((row) => row.minutes),
     [120],
   );
   assert.deepEqual(
-    scriptRecords(data(state), period, { nature: 'negative', end: at('21:00') }).map((r) => r.id),
+    scriptRecords(state, period, { nature: 'negative', end: at('21:00') }).map((r) => r.id),
     ['scroll'],
   );
   assert.deepEqual(
-    scriptRecords(data(state), period, { tags: ['决定休息'] }).map((r) => r.id),
+    scriptRecords(state, period, { tags: ['决定休息'] }).map((r) => r.id),
     ['rest'],
   );
-  const clipped = scriptRecords(data(state), period, { start: at('10:00'), end: at('10:30') });
+  const clipped = scriptRecords(state, period, { start: at('10:00'), end: at('10:30') });
   assert.deepEqual(clipped[0].spans, [span('10:00', '10:30')]);
-  assert.throws(() => scriptRecords(data(state), period, { start: 0, end: 100 * 86400000 }), /62/);
+  assert.throws(() => scriptRecords(state, period, { start: 0, end: 100 * 86400000 }), /62/);
 
   state.timelog.timer = {
     id: 'live',
@@ -229,7 +225,7 @@ test('records are period-scoped, clipped and filterable by activity name, tags a
     nature: 'positive',
   };
   const live = scriptPeriod({ period: 'day' }, DAY, at('11:45'));
-  const running = scriptRecords(data(state), live).find((row) => row.running);
+  const running = scriptRecords(state, live).find((row) => row.running);
   assert.equal(running?.minutes, 15, 'a running timer counts up to now');
 });
 
@@ -250,11 +246,11 @@ test('tasks, slots, usage and other goals are exposed read-only', () => {
   ];
   const period = scriptPeriod({ period: 'day' }, DAY, at('12:00', '2026-11-04'));
   assert.deepEqual(
-    scriptTasks(data(state), period, { tag: '英语' }).map((task) => task.title),
+    scriptTasks(state, period, { tag: '英语' }).map((task) => task.title),
     ['背单词'],
   );
-  assert.equal(scriptTasks(data(state), period, { completed: true })[0].completedAt, at('15:00'));
-  const [slot, late] = scriptSlots(data(state), period);
+  assert.equal(scriptTasks(state, period, { completed: true })[0].completedAt, at('15:00'));
+  const [slot, late] = scriptSlots(state, period);
   assert.deepEqual([slot.start, slot.end], [at('10:00'), at('12:00')]);
   assert.equal(
     late.end,
@@ -274,9 +270,331 @@ test('tasks, slots, usage and other goals are exposed read-only', () => {
   assert.equal(scriptUsage(events, range, { kinds: ['web'] })[0].start, at('04:00'), 'clipped');
   assert.equal(scriptUsage(events, range, { search: ['example'] }).length, 1);
   assert.deepEqual(
-    scriptGoals(data(state), period).map((goal) => [goal.name, goal.met]),
+    scriptGoals(state, period).map((goal) => [goal.name, goal.met]),
     [['学习 1h', true]],
   );
+});
+
+test('task queries expose only live subtasks and include legacy completions with unknown time', () => {
+  const state = fixture();
+  state.tasks = [
+    newTask('已完成但没有时间', {
+      subtasks: [
+        { id: 'kept', title: '保留', done: true },
+        {
+          id: 'discarded',
+          title: '删除',
+          done: false,
+          deletedAt: new Date(at('12:00')).toISOString(),
+        },
+      ],
+    }),
+    newTask('没有有效子任务', {
+      subtasks: [
+        {
+          id: 'discarded',
+          title: '删除',
+          done: true,
+          deletedAt: new Date(at('12:00')).toISOString(),
+        },
+      ],
+    }),
+  ];
+  const period = scriptPeriod({ period: 'day' }, DAY, at('13:00'));
+  const [done] = scriptTasks(state, period, { completed: true });
+  assert.equal(done.title, '已完成但没有时间');
+  assert.equal(done.completedAt, null);
+  assert.deepEqual(done.subtasks, [{ title: '保留', done: true }]);
+  const open = scriptTasks(state, period, { completed: false });
+  assert.deepEqual(
+    open.map((row) => row.title),
+    ['没有有效子任务'],
+  );
+  assert.deepEqual(open[0].subtasks, []);
+});
+
+test('class queries keep full Event bounds and follow independent edits of migrated courses', () => {
+  const state = fixture();
+  const legacy = {
+    id: 'legacy',
+    courseId: 'legacy',
+    name: '旧课',
+    teacher: '教师',
+    location: '原地点',
+    color: '#357a9e',
+    start: at('14:00') + 12450,
+    end: at('15:00') + 15600,
+    timeZone: 'Asia/Shanghai',
+    updatedAt: 1,
+  };
+  state.schedule.events = [legacy];
+  const modern = newEvent({
+    title: '新课',
+    date: DAY,
+    type: 'course',
+    teacher: '教师',
+    location: '新地点',
+    periods: [
+      ['09:00', '09:45'],
+      ['10:00', '10:45'],
+    ],
+    timeZone: 'Asia/Tokyo',
+  });
+  state.calendarEvents = [modern, newEvent({ title: '考试', date: DAY, type: 'exam' })];
+  const migrated = stateSchema.parse(state);
+  const nextDay = '2026-11-04';
+  const period = scriptPeriod({ period: 'day' }, DAY, at('12:00', nextDay));
+  const fullModern = {
+    name: '新课',
+    teacher: '教师',
+    location: '新地点',
+    start: at('08:00'),
+    end: at('09:45'),
+  };
+  assert.deepEqual(scriptClasses(migrated, period), [
+    fullModern,
+    { name: '旧课', teacher: '教师', location: '原地点', start: legacy.start, end: legacy.end },
+  ]);
+  assert.deepEqual(scriptClasses(migrated, period, { start: at('08:50'), end: at('08:55') }), [
+    fullModern,
+  ]);
+  assert.deepEqual(scriptClasses(migrated, period, { start: at('09:45'), end: legacy.start }), []);
+
+  const original = migrated.calendarEvents.find((event) => event.source?.uid === legacy.id)!;
+  const moved = stateSchema.parse(
+    saveEvent(
+      migrated,
+      {
+        ...original,
+        date: nextDay,
+        title: '改期课程',
+        location: '改期地点',
+      },
+      original.updatedAt,
+    ),
+  );
+  assert.deepEqual(scriptClasses(moved, period), [fullModern]);
+  const nextPeriod = scriptPeriod({ period: 'day' }, nextDay, period.now);
+  assert.deepEqual(scriptClasses(moved, nextPeriod), [
+    {
+      name: '改期课程',
+      teacher: '教师',
+      location: '改期地点',
+      start: at('14:00', nextDay) + 12450,
+      end: at('15:00', nextDay) + 15600,
+    },
+  ]);
+  const deleted = stateSchema.parse(deleteEvent(moved, original.id));
+  assert.deepEqual(deleted.schedule.events, [legacy]);
+  assert.deepEqual(scriptClasses(deleted, nextPeriod), []);
+  assert.deepEqual(scriptClasses(deleted, period), [fullModern]);
+});
+
+test('the trial run uses the snapshot business day for DST bounds and both kinds of derived progress', async (t) => {
+  const date = '2026-03-07';
+  const start = Date.parse('2026-03-07T09:00:00Z');
+  const end = Date.parse('2026-03-08T08:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: end });
+  const state = fixture();
+  state.settings.timeZone = 'America/New_York';
+  state.settings.dayStartsAt = '04:00';
+  const common = { period: 'day', archived: false, updatedAt: 1 } as const;
+  state.timelog.goals = [
+    { ...common, id: 't', name: '任务进度', kind: 'tasks', taskTag: '学习' },
+    {
+      ...common,
+      id: 'r',
+      name: '记录进度',
+      rules: [{ activities: ['study'], tags: [], excludeTags: [] }],
+      minutes: 1,
+      comparison: 'atLeast' as const,
+    },
+  ];
+  state.tasks = [
+    newTask('跨午夜完成', {
+      dates: { [date]: null },
+      tags: ['学习'],
+      completedAt: new Date(end - 60000).toISOString(),
+      history: [{ id: 'completed', at: new Date(end - 60000).toISOString(), done: true }],
+    }),
+  ];
+  state.timelog.records = [
+    { ...state.timelog.records[0], spans: [{ start: end - 60000, end: end + 60000 }] },
+  ];
+  const run = await testScript(
+    `export default async (ctx) => {
+    const goals = await ctx.goals();
+    const previousMinute = ctx.util.at('2026-03-08', '03:59');
+    return { met: ctx.period.days.length === 1 && ctx.period.days[0].end === ${end} &&
+      ctx.period.start === ${start} && ctx.period.settled &&
+      ctx.period.timeZone === 'America/New_York' && ctx.period.dayStartsAt === '04:00' &&
+      previousMinute === ${end - 60000} && ctx.util.clock(previousMinute) === '03:59' &&
+      ctx.util.date(previousMinute) === '2026-03-07' && ctx.util.date(ctx.period.end) === '2026-03-08' &&
+      goals.length === 2 && goals.every(goal => goal.met && goal.progress === 1) };
+  }`,
+    state,
+    { period: 'day', params: {} },
+    date,
+    async () => [],
+  );
+  assert.equal(run.error, undefined);
+  assert.equal(run.outcome?.met, true);
+});
+
+test('ctx.slots preserves legacy clocks with invalid DST bounds and returns valid neighbors', async () => {
+  const date = '2026-03-08';
+  const state = fixture();
+  state.settings.timeZone = 'America/New_York';
+  const template = { ...state.planGroups[0], date };
+  state.planGroups = [
+    { ...template, id: 'legacy', title: '旧计划', from: '02:30', until: '03:00', minutes: 30 },
+    { ...template, id: 'valid', title: '正常计划', from: '03:30', until: '04:00', order: 1 },
+  ];
+  const run = await testScript(
+    `export default async ctx => {
+      const slots = await ctx.slots();
+      ctx.log(slots.map(({ id, title, from, until, minutes, start, end }) =>
+        ({ id, title, from, until, minutes, start, end })));
+      return true;
+    }`,
+    stateSchema.parse(state),
+    { period: 'day', params: {} },
+    date,
+    async () => [],
+  );
+  assert.equal(run.error, undefined);
+  assert.deepEqual(JSON.parse(run.logs[0]), [
+    {
+      id: 'legacy',
+      title: '旧计划',
+      from: '02:30',
+      until: '03:00',
+      minutes: 30,
+      start: null,
+      end: null,
+    },
+    {
+      id: 'valid',
+      title: '正常计划',
+      from: '03:30',
+      until: '04:00',
+      minutes: 120,
+      start: Date.parse('2026-03-08T07:30:00Z'),
+      end: Date.parse('2026-03-08T08:00:00Z'),
+    },
+  ]);
+});
+
+test('script input stamp compares content even with identical revisions, counts and lengths', () => {
+  const state = fixture();
+  state.calendarEvents = [newEvent({ title: '课甲', date: DAY, type: 'course' })];
+  state.timelog.goals = [
+    {
+      id: 'm',
+      name: '手动目标',
+      kind: 'manual',
+      period: 'day',
+      archived: false,
+      updatedAt: 1,
+      checks: {},
+    },
+    scriptGoal(),
+  ];
+  state.timelog.timer = {
+    id: 'live',
+    activityId: 'study',
+    note: '计时',
+    tags: [],
+    spans: [],
+    runningSince: at('13:00'),
+    startedAt: at('13:00'),
+    nature: 'positive',
+  };
+  const stamp = dataStamp(state);
+  const changes: [string, (value: AppState) => void][] = [
+    [
+      'activity names',
+      (value) => {
+        value.timelog.activities[0].name = '工作';
+      },
+    ],
+    [
+      'record notes',
+      (value) => {
+        value.timelog.records[0].note = '笔记';
+      },
+    ],
+    [
+      'timer pause with the same ID',
+      (value) => {
+        value.timelog.timer!.runningSince = null;
+      },
+    ],
+    [
+      'other graded goals',
+      (value) => {
+        value.timelog.goals[0].name = '不同目标';
+      },
+    ],
+    [
+      'list names',
+      (value) => {
+        value.lists[0].name = '默认项';
+      },
+    ],
+    [
+      'task completion history',
+      (value) => {
+        value.tasks[0].history = [{ id: 'done', at: '2026-11-03T01:00:00.000Z', done: true }];
+      },
+    ],
+    [
+      'plan group clock',
+      (value) => {
+        value.planGroups[0].until = '13:00';
+      },
+    ],
+    [
+      'same-length course content',
+      (value) => {
+        value.calendarEvents[0].title = '课乙';
+      },
+    ],
+    [
+      'time zone',
+      (value) => {
+        value.settings.timeZone = 'Asia/Tokyo';
+      },
+    ],
+    [
+      'business-day start',
+      (value) => {
+        value.settings.dayStartsAt = '04:00';
+      },
+    ],
+  ];
+  for (const [label, mutate] of changes) {
+    const changed = structuredClone(state);
+    mutate(changed);
+    assert.notEqual(dataStamp(changed), stamp, label);
+  }
+  const changed = structuredClone(state);
+  changed.timelog.goals[1].name = '不可见脚本目标';
+  changed.timelog.goalResults = [
+    {
+      id: 'g@' + DAY,
+      goalId: 'g',
+      period: DAY,
+      met: true,
+      progress: 1,
+      note: '判定写回',
+      basis: '',
+      updatedAt: 2,
+    },
+  ];
+  changed.settings.theme = 'dark';
+  changed.schedule.displayDays = 5;
+  assert.equal(dataStamp(changed), stamp);
 });
 
 test('script exports and results are checked before use', () => {

@@ -243,7 +243,11 @@ export function subtaskSlot(
   day: string,
   planGroupId: string | null,
 ) {
-  const events = row.history.filter(
+  return slotFact(row.history, day, planGroupId);
+}
+
+function slotFact(history: Task['history'], day: string, planGroupId: string | null) {
+  const events = history.filter(
     (event) =>
       businessDateKey(Date.parse(event.at)) === day &&
       (planGroupId === null ? event.planGroupId == null : event.planGroupId === planGroupId),
@@ -260,4 +264,61 @@ export function taskSlotSubtasks(
     const fact = subtaskSlot(row, day, planGroupId);
     return historyOnly ? fact !== null : !row.deletedAt && (!row.done || fact !== null);
   });
+}
+
+export function taskHasSlotFacts(task: Task, day: string, planGroupId: string | null) {
+  return (
+    slotFact(task.history, day, planGroupId) !== null ||
+    task.subtasks.some((row) => subtaskSlot(row, day, planGroupId) !== null)
+  );
+}
+
+export function projectTaskRow(
+  task: Task,
+  today: string,
+  day?: string,
+  planGroupId?: string | null,
+  ended = false,
+) {
+  const historical = !!day && (day < today || ended);
+  const scope = day && planGroupId !== undefined ? { day, planGroupId } : null;
+  const globalDone = taskCompleted(task);
+  const live = liveSubtasks(task);
+  const completion = (current: boolean, fact: boolean | null, deleted = false) => {
+    const checked = historical ? fact === true : current;
+    return {
+      checked,
+      nextDone: historical || deleted ? null : !checked,
+      priorSlotFact: scope && !historical && fact !== current ? fact : null,
+    };
+  };
+  const rows = scope
+    ? taskSlotSubtasks(task, scope.day, scope.planGroupId, historical)
+    : day
+      ? taskDaySubtasks(task, day, today)
+      : live;
+  return {
+    historical,
+    globalDone,
+    parent: completion(
+      globalDone,
+      scope
+        ? slotFact(task.history, scope.day, scope.planGroupId)
+        : historical && taskDoneOn(task, day!),
+      !!task.deletedAt,
+    ),
+    subtasks: rows.map((item) => ({
+      item,
+      ...completion(
+        item.done,
+        scope
+          ? subtaskSlot(item, scope.day, scope.planGroupId)
+          : historical
+            ? subtaskDay(item, day!)
+            : null,
+        !!(task.deletedAt || item.deletedAt),
+      ),
+    })),
+    live,
+  };
 }

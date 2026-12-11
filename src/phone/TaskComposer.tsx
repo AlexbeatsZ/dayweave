@@ -38,7 +38,7 @@ export function TaskComposer({
   close: () => void;
   saved: () => void;
   task?: Task;
-  onDelete?: (task: Task) => void;
+  onDelete?: (task: Task) => Promise<void>;
   onTrack?: (id: string) => void;
 }) {
   const phone = usePhone();
@@ -91,12 +91,13 @@ export function TaskComposer({
   const [actualMinutes, setActualMinutes] = useState(task?.actualMinutes?.toString() ?? '');
   const [difficulty, setDifficulty] = useState<TaskDifficulty>(task?.difficulty ?? 'easy');
   const recordedMinutes = task ? recordedTaskMinutes(data, task.id) : 0;
-  const [busy, setBusy] = useState(false),
+  const [pending, setPending] = useState<'save' | 'delete' | null>(null),
     [error, setError] = useState('');
+  const busy = pending !== null;
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     if (!title.trim() || busy) return;
-    setBusy(true);
+    setPending('save');
     setError('');
     try {
       const tags = [...title.matchAll(/(?:^|\s)#([^\s#]+)/g)]
@@ -278,11 +279,29 @@ export function TaskComposer({
       setError(error instanceof Error ? error.message : String(error));
       return false;
     } finally {
-      setBusy(false);
+      setPending(null);
+    }
+  }
+  async function remove() {
+    if (!task || !onDelete || busy) return;
+    setPending('delete');
+    setError('');
+    try {
+      await onDelete(task);
+    } catch (error) {
+      setError(`删除失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setPending(null);
     }
   }
   return (
-    <Modal title={task ? '编辑任务' : '新建任务'} close={close} sheet={phone}>
+    <Modal
+      title={task ? '编辑任务' : '新建任务'}
+      close={() => {
+        if (pending !== 'delete') close();
+      }}
+      sheet={phone}
+    >
       <form className="phone-task-form" onSubmit={submit}>
         <div className="list-chips" aria-label="选择清单">
           {data.lists.map((item) => (
@@ -629,12 +648,12 @@ export function TaskComposer({
         {actualMinutes.trim() === '' && recordedMinutes > 0 && (
           <p className="task-effort-reference">关联记录累计 {formatTaskMinutes(recordedMinutes)}</p>
         )}
-        {error && (
-          <p role="alert" className="form-error">
-            {error}
-          </p>
-        )}
         <footer className="phone-sheet-actions">
+          {error && (
+            <p role="alert" className="form-error">
+              {error}
+            </p>
+          )}
           {task && (
             <>
               <button
@@ -642,10 +661,10 @@ export function TaskComposer({
                 className="button danger"
                 aria-label="删除当前任务"
                 disabled={busy}
-                onClick={() => onDelete?.(task)}
+                onClick={remove}
               >
                 <Trash2 size={16} />
-                删除
+                {pending === 'delete' ? '正在删除…' : '删除'}
               </button>
               <button
                 type="button"
@@ -662,7 +681,7 @@ export function TaskComposer({
             </>
           )}
           <button type="submit" className="button primary" disabled={busy || !title.trim()}>
-            {busy ? '正在保存…' : task ? '保存任务' : '添加任务'}
+            {pending === 'save' ? '正在保存…' : task ? '保存任务' : '添加任务'}
           </button>
         </footer>
       </form>

@@ -1,4 +1,4 @@
-import { planGroupPresets, validatePlanGroup } from '../plan-groups';
+import { planGroupPresets } from '../plan-groups';
 import { useState } from 'react';
 import { deletePlanGroup, newPlanGroup, now, type PlanGroup } from '../model';
 import { store } from '../store';
@@ -25,13 +25,17 @@ export function PlanGroupModal({
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  async function save(action: () => Promise<unknown>, message: string, created?: PlanGroup) {
+  async function save(
+    action: () => Promise<unknown>,
+    message: string,
+    created?: () => PlanGroup | undefined,
+  ) {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
       await action();
-      onSaved(message, created);
+      onSaved(message, created?.());
       onClose();
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
@@ -53,30 +57,27 @@ export function PlanGroupModal({
         onSubmit={async (e) => {
           e.preventDefault();
           if (!title.trim()) return;
+          const input = fields();
           let created: PlanGroup | undefined;
-          try {
-            validatePlanGroup({ date, ...fields() });
-            created = group ? undefined : newPlanGroup(date, fields());
-          } catch (error) {
-            setError(error instanceof Error ? error.message : String(error));
-            return;
-          }
           await save(
             () =>
               store.transact((s) => {
-                if (!group) return { ...s, planGroups: [...s.planGroups, created!] };
+                if (!group) {
+                  created = newPlanGroup(date, input, s.settings);
+                  return { ...s, planGroups: [...s.planGroups, created] };
+                }
                 const latest = s.planGroups.find((row) => row.id === group.id);
                 if (!latest || latest.deletedAt || latest.updatedAt !== group.updatedAt)
                   throw new Error('时段已在其他位置修改，请重新打开。');
                 return {
                   ...s,
                   planGroups: s.planGroups.map((row) =>
-                    row.id === group.id ? { ...row, ...fields(), updatedAt: now() } : row,
+                    row.id === group.id ? { ...row, ...input, updatedAt: now() } : row,
                   ),
                 };
               }),
             group ? '时段已更新' : '时段已创建',
-            created,
+            () => created,
           );
         }}
       >

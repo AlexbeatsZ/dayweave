@@ -14,13 +14,7 @@ import {
   type GoalScript,
   type ScriptGoal,
 } from '../src/timelog/domain.js';
-import {
-  dataStamp,
-  resultPeriods,
-  scriptHost,
-  scriptPeriod,
-  type ScriptData,
-} from '../src/timelog/script-api.js';
+import { dataStamp, resultPeriods, scriptHost, scriptPeriod } from '../src/timelog/script-api.js';
 import { LoadedScript, RUN_TIMEOUT_MS, type ScriptRun } from '../src/timelog/script-engine.js';
 import { resolveParams } from '../src/timelog/script-util.js';
 import type { UsageEvent } from '../src/usage/domain.js';
@@ -40,7 +34,7 @@ export class ScriptJudge {
   private running?: Promise<void>;
   private again = false;
   private closed = false;
-  private ownRevision = '';
+  private writingResults = false;
   private lastStamp = '';
   private loaded = new Map<string, { updatedAt: number; script?: LoadedScript; error?: string }>();
   /** Goal bases whose script timed out; they are not retried until the script or goal changes. */
@@ -51,8 +45,8 @@ export class ScriptJudge {
     private owner: () => boolean,
   ) {}
   start() {
-    this.unsubscribe = this.service.subscribe((snapshot) => {
-      if (snapshot.revision !== this.ownRevision) this.schedule(DEBOUNCE_MS);
+    this.unsubscribe = this.service.subscribe(() => {
+      if (!this.writingResults) this.schedule(DEBOUNCE_MS);
     });
     this.interval = setInterval(() => this.schedule(0), REFRESH_MS);
     this.interval.unref();
@@ -119,17 +113,14 @@ export class ScriptJudge {
   }
   private async compute() {
     const { state } = await this.service.snapshot();
-    const data: ScriptData = {
-      timelog: state.timelog,
-      tasks: state.tasks,
-      lists: state.lists,
-      planGroups: state.planGroups,
-      schedule: state.schedule,
-    };
     const stamp = dataStamp(state);
     const changed = stamp !== this.lastStamp;
     const now = Date.now();
-    const today = businessDateKey(now);
+    const today = businessDateKey(
+      now,
+      state.settings.timeZone,
+      state.settings.dayStartsAt ?? '00:00',
+    );
     const existing = new Map((state.timelog.goalResults ?? []).map((row) => [row.id, row]));
     const goals = state.timelog.goals.filter(
       (goal): goal is ScriptGoal => goal.kind === 'script' && !goal.archived,
@@ -144,7 +135,7 @@ export class ScriptJudge {
       for (const key of resultPeriods(goal, today)) {
         const id = goalResultId(goal.id, key);
         const old = existing.get(id);
-        const period = scriptPeriod(goal, key, now);
+        const period = scriptPeriod(goal, key, now, state.settings);
         const due =
           !old || old.basis !== basis || changed || !period.settled || now - period.end < RECENT_MS;
         if (!due) continue;
@@ -156,7 +147,7 @@ export class ScriptJudge {
           run = loaded.script.run(
             period,
             resolveParams(loaded.script.meta.params, goal.params),
-            scriptHost(data, period, (range) => this.usageIn(range)),
+            scriptHost(state, period, (range) => this.usageIn(range)),
           );
           if (run.error?.startsWith(`运行超过 ${RUN_TIMEOUT_MS / 1000} 秒`))
             this.blocked.set(basis, run.error);
@@ -178,14 +169,28 @@ export class ScriptJudge {
         });
       }
     }
-    this.lastStamp = stamp;
     for (const [id, entry] of this.loaded)
       if (!state.timelog.scripts?.some((row) => row.id === id)) {
         entry.script?.dispose();
         this.loaded.delete(id);
       }
-    const snapshot = await this.service.mutate((current) => write(current, next, today));
-    this.ownRevision = snapshot.revision;
+    let stale = false;
+    try {
+      await this.service.mutate((current) => {
+        if (dataStamp(current) !== stamp) {
+          stale = true;
+          return current;
+        }
+        const updated = write(current, next, today);
+        // StateService notifies its subscribers inside this serialized mutation.
+        this.writingResults = updated !== current;
+        return updated;
+      });
+    } finally {
+      this.writingResults = false;
+    }
+    if (stale) this.again = true;
+    else this.lastStamp = stamp;
   }
   async close() {
     this.closed = true;

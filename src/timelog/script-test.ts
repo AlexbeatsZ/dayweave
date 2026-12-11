@@ -7,7 +7,7 @@
 import type { AppState } from '../model.js';
 import type { UsageEvent } from '../usage/domain.js';
 import type { ScriptGoal, Span } from './domain.js';
-import { scriptHost, scriptPeriod, type ScriptData } from './script-api.js';
+import { scriptHost, scriptPeriod } from './script-api.js';
 import type { ScriptRun } from './script-engine.js';
 import { resolveParams, type ScriptMeta } from './script-util.js';
 
@@ -41,19 +41,12 @@ export async function testScript(
     return { error: error instanceof Error ? error.message : String(error), logs: [] };
   }
   try {
-    const data: ScriptData = {
-      timelog: state.timelog,
-      tasks: state.tasks,
-      lists: state.lists,
-      planGroups: state.planGroups,
-      schedule: state.schedule,
-    };
-    const period = scriptPeriod(goal, key, Date.now());
+    const period = scriptPeriod(goal, key, Date.now(), state.settings);
     const params = resolveParams(script.meta.params, goal.params);
     const usage = new Map<string, UsageEvent[]>();
     for (let attempt = 0; attempt < 8; attempt++) {
       let missing: Span | undefined;
-      const host = scriptHost(data, period, (range) => {
+      const host = scriptHost(state, period, (range) => {
         const loaded = usage.get(`${range.start}-${range.end}`);
         if (loaded) return loaded;
         missing = range;

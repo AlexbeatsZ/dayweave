@@ -1,8 +1,6 @@
 # 结构与状态归属
 
-日历账号的 OAuth 应用配置、token、Apple 应用专用密码和发布映射由中心 `calendar-accounts` 私有文件持有，通过已配对加密通道管理。`calendar-providers` 负责供应商 API 与 CalDAV 适配，导入复用原 Event 事务，账号状态按需读取。生命周期归属同一个 DesktopSync，调用和关闭等待方式见 arrangements.md。
-
-安排当前采用 Task/Event 两种模式及各自月、周视图。`event-model.ts`、`event-domain.ts`、`recurrence.ts` 与 `event-migration.ts` 集中处理日程、共用实例分配、RRULE 和旧课程适配。`Arrangements` 复用原月历、Modal、TaskCheck 与拖动 hook，`Timetable` 只保留下一个日程投影和旧课程导入设置。`calendar-feed` 提供 Event 专属订阅，`calendar-subscriptions` 在中心保存队列外读取网络并在原事务内导入。当前详细边界见 [arrangements.md](arrangements.md)。下文旧二维课程网格与协议 2 的描述保留为迁移背景。
+安排采用 Task/Event 两种模式及各自的月、周视图。`event-model.ts`、`event-domain.ts`、`recurrence.ts` 与 `event-migration.ts` 集中处理日程、共用实例分配、RRULE 和旧课程迁移。`Arrangements` 复用原月历、Modal、TaskCheck 与拖动 hook，`Timetable` 提供下一个日程投影和学期、节次编辑。外部日历订阅由中心 `calendar-feed` 提供单向、只读 ICS，订阅配置来自 `settings.calendarFeeds`。2026-11-16 撤回 OAuth、CalDAV 及外部日历订阅导入。当前边界见 [arrangements.md](arrangements.md)。
 
 自动设备观察是独立领域，不属于手动 timelog 状态副本：`src/usage` 定义导入/校验/统计和原生桥，`electron/usage-store.ts`、Android `UsageDatabase` 各自拥有本机 SQLite 和交付队列。只读投影进入同一时间线和记录统计，不创建第二套导航。设备本机采集设置与权限不参与共享业务 JSON。详细契约见 `automatic-records.md`。
 
@@ -55,20 +53,21 @@
 | `timelog/components/Goals.tsx`                      | 当前日/周分组、目标卡片、阶段进度与组内拖动排序                   | state、date、edit、remove、move                                       |
 | `timelog/components/GoalRules.tsx` / `TagChips.tsx` | 计时目标的计入规则编辑；记录/计时/规则共用标签块与新增输入        | `GoalRules`；`TagToggles` / `TagAdder`                                |
 | `timelog/components/GoalHeatmap.tsx`                | 统计 › 记录 › 目标的完成热力图                                    | state、tasks、date                                                    |
-| `timelog/script-runner.ts`、`script-api.ts`         | 目标脚本 Worker、数据接口与按设备缓存的结果（见 goal-scripts.md） | goal、period key、store data                                          |
+| `timelog/script-engine.ts`、`script-api.ts`         | QuickJS 沙箱和 `ctx` 数据接口，由编辑器试运行与中心判定流程共用。 | `LoadedScript`、`scriptHost`、`scriptPeriod`                          |
+| `electron/script-judge.ts`                          | 中心或未配对的 Node 实例判定并保存 `goalResults`                  | `startScriptJudge`（见 goal-scripts.md）                              |
 | `timelog/domain.ts` / `timeline.ts` / `timezone.ts` | 片段、截止、目标、并集、空档和日程日期的唯一计算                  | 共用领域函数                                                          |
 | `sync/document.ts`                                  | 统一实体与未结束记录的同步表示、三方合并                          | `toDocument` / `fromDocument` / `mergeDocuments`                      |
 
 Workspace 直接使用统一 store，不建立 `readState → setState → subscribe` 的异步副本。`timelog/storage.ts` 仅适配原模块事务/导入，不能再创建独立数据库或第二条写入通道。手机与桌面共享整个页面、任务编辑、时间线、计时和目标，而非保留两套页面再分别修补。`App.tsx` 只安装应用级运行逻辑并渲染一个应用壳；700 px 断点只改变呈现，不能重新挂载应用或复制导航状态。PC 常驻侧栏、不提供折叠，主导航与上下文分类保持可见；手机使用底部主导航与分类抽屉。宽屏样式集中在 `desktop.css`。
 
-`components/Timetable.tsx` 集中周网格、共用课程草稿和节次设置，不保存课程展示副本。`schedule.ts` 校验课程与节次，改变标尺不重写课程 HH:mm。网站导入由 `fudan-capture.ts` 一份提取脚本、`fudan-import.ts` 纯转换与原生窗口承载组成；它只生成已有 ImportPreview，确认后走同一个 mergeSchedule/store，不另建学校数据库。本机订阅元数据和更新生命周期分别由 fudan-refresh.ts / useFudanRefresh.ts 拥有，不复制业务课表；自动更新和确认导入复用 store 事务与所有权恢复记录，失败队列未恢复前不得根据乐观视图缩小该记录。详见 fudan-import.md。
+`components/Arrangements.tsx` 持有周网格，节次设置由 `components/Timetable.tsx` 提供。`schedule.ts` 校验课程与节次，改变标尺时保留已保存日程的时刻。网站导入由 `fudan-capture.ts` 提取、`fudan-import.ts` 转换、原生窗口承载，生成 `ImportPreview` 后由用户确认并走现有保存事务。本机订阅元数据和更新生命周期分别由 `fudan-refresh.ts` / `useFudanRefresh.ts` 拥有；自动更新和确认导入复用 store 事务与所有权恢复记录，失败队列未恢复前不得根据乐观视图缩小该记录。详见 fudan-import.md。
 
 ## 合并功能的规则
 
 - 新建和编辑任务都使用 `TaskComposer`，以同一字段解析和保存，不并存另一套手机详情表单。编辑检查打开时的 `updatedAt`，不通过逐字段自动保存掩盖并发覆盖。
-- 日计划分组 `planGroups` 是某一业务日计划的分段，任务由 `dates` 的键决定属于哪些业务日，各值引用同日时段；删除分组只把相关值清成 null，不删除日期。分组只在日计划列表视图出现，详见 planning-goals.md。
+- 日计划分组 `planGroups` 是单个业务日的时段，任务的 `dates` 可关联同日的一个或多个时段。删除时段移除该成员，保留原日期、其他时段与完成事实。详见 planning-goals.md 与 task-system.md。
 - 待办箱是 `dates={}` 的未完成任务范围，与所属清单独立；默认清单 ID `inbox` 仅保留兼容含义“未分组”。日视图、总视图和统计都从原任务派生，不复制计划实体；四象限已撤回，读取时丢弃旧 `quadrant` 字段。月历显示当天全部未删除任务，已完成的变暗排在后面，格子放不下时“还有 N 件”跳到该日日计划；月历下方不再单独列当天计划。
-- 任务序号由当前可见未完成任务顺序计算，不持久化另一份编号。拖动只更新任务顺序；活动与目标拖动写各自可选 `order`（`validateState` 按它排序数组，未排过的保持在后），同一个 `useSortDrag` 与 `moveOrder` 负责三处排序。按输入类型判断而非视口宽度：鼠标/笔移动至少 5px 即启动，触屏仍静止长按 350ms，提前移动超过 9px 取消等待。可排序卡片预先禁止选字，共享 hook 阻止浏览器原生文字/图片拖放抢走指针；表单不受影响。任务行移除旧原生拖放排序，月历自己的原生改期保留。拖动影子包在原祖先的 class 链（display: contents）里，所以作用域样式无需复制；完成项只在日视图以灰色勾选沉底，其他范围隐藏。
+- 任务序号由当前可见未完成任务顺序计算，不持久化另一份编号。同范围拖动更新 `order`。日计划拖到命名时段会追加该时段，拖到「未定时段」会清除当天的时段关联。活动与目标拖动写各自可选 `order`（`validateState` 按它排序数组，未排过的保持在后），同一个 `useSortDrag` 与 `moveOrder` 负责三处排序。按输入类型判断而非视口宽度：鼠标/笔移动至少 5px 即启动，触屏仍静止长按 350ms，提前移动超过 9px 取消等待。可排序卡片预先禁止选字，共享 hook 阻止浏览器原生文字/图片拖放抢走指针；表单不受影响。任务行移除旧原生拖放排序，月历自己的原生改期保留。拖动影子包在原祖先的 class 链（display: contents）里，所以作用域样式无需复制；完成项只在日视图以灰色勾选沉底，其他范围隐藏。
 - `components/TaskCheck.tsx` 统一父任务、列表子任务和编辑草稿的完成控件及无障碍语义。`TaskRow` 展示原有子任务并在统一 store 事务中更新最新任务；`TaskComposer` 只改本地草稿，沿用显式保存和并发检查。不复制子任务状态，不另建子任务持久化路径；输入框样式只匹配实际文本输入。
 - 清单活动映射放入清单的 `activityId`，任务 UI 与 AI API 都调用 `startTaskTimer`，不再各写一段按清单名选择活动的逻辑。
 - 清单和活动复用各自已有 `color`；标签字符串仍存于任务/记录中，颜色元数据集中在 `tagColors.tasks/records`。其增量保存、备份和同步都属于统一状态，不创建独立标签数据库。
@@ -88,7 +87,7 @@ Workspace 直接使用统一 store，不建立 `readState → setState → subsc
 
 ## 兼容与验证
 
-任务重构将业务 schema 与加密业务协议升级为 2，旧 v1 在读取时统一迁移。旧中心/客户端拒绝混写；原始数据与同步配置在第一次迁移前单独保留。部署必须同时考虑 ROG 中心和手机/平板版本，详见 sync.md。
+任务重构时引入 JSON v2 和业务协议 2，旧 v1 通过统一读取入口迁移。当前候选仍用 JSON v2，多时段与完成事实需要业务协议 4。生产所用协议与候选发布边界见 integration.md，配套升级与恢复见 sync.md。
 
 当前不另建手机状态管理库、路由框架、手势依赖或分页服务。只有实际性能证据需要时才引入历史窗口虚拟化，并保留同一日期与操作接口。领域测试、浏览器交互、打包、真实设备和实际同步分别记录；源码或配置不能代替设备验收。
 

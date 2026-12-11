@@ -3,7 +3,12 @@
  * module exports and returns. Runs inside the worker; also imported by tests.
  */
 import { businessDateKey, wallTime, zoneClock } from '../timezone.js';
-import { readGoalSegments, type ScriptOutcome, type ScriptParam } from './domain.js';
+import {
+  readGoalSegments,
+  type GoalTimeSettings,
+  type ScriptOutcome,
+  type ScriptParam,
+} from './domain.js';
 
 type Span = { start: number; end: number };
 type Spans = Span | readonly Span[];
@@ -60,27 +65,33 @@ export const overlaps = (a: Spans, b: Spans) => intersect(a, b).length > 0;
 /** Separate sessions: spans whose gaps are at most `gapMinutes` count as one. */
 export const sessions = (spans: Spans, gapMinutes = 2) => union(spans, gapMinutes);
 /** "HH:mm" of an instant in the schedule time zone. */
-export const clock = (at: number) => zoneClock(at);
+export const clock = (at: number, zone?: string) => zoneClock(at, zone);
 /** The business date (respecting the day-start setting) an instant belongs to. */
-export const date = (at: number) => businessDateKey(at);
+export const date = (at: number, settings?: GoalTimeSettings) =>
+  settings
+    ? businessDateKey(at, settings.timeZone, settings.dayStartsAt ?? '00:00')
+    : businessDateKey(at);
 /** The instant of a wall-clock time ("HH:mm") on a calendar date in the schedule zone. */
-export const at = (day: string, time: string) => wallTime(day, time);
+export const at = (day: string, time: string, zone?: string) => wallTime(day, time, zone);
 /** Case-insensitive: does `text` contain any of `patterns`? */
 export const matches = (text: string, patterns: readonly string[]) =>
   patterns.some((pattern) => text.toLowerCase().includes(pattern.toLowerCase()));
-export const scriptUtil = {
-  union,
-  intersect,
-  subtract,
-  clip,
-  minutes,
-  overlaps,
-  sessions,
-  clock,
-  date,
-  at,
-  matches,
-};
+export function scriptUtilFor(settings?: GoalTimeSettings) {
+  return {
+    union,
+    intersect,
+    subtract,
+    clip,
+    minutes,
+    overlaps,
+    sessions,
+    clock: (instant: number) => clock(instant, settings?.timeZone),
+    date: (instant: number) => date(instant, settings),
+    at: (day: string, time: string) => at(day, time, settings?.timeZone),
+    matches,
+  };
+}
+export const scriptUtil = scriptUtilFor();
 
 export type ParamSpec = {
   key: string;

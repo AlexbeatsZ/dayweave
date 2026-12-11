@@ -524,9 +524,11 @@ export async function startApi(
       }
       if (route === '/plan-groups' && method === 'POST') {
         const input = planGroupInputSchema.parse(await body(request));
-        const group = newPlanGroup(input.date, input);
-        snapshot = await mutate((s) => ({ ...s, planGroups: [...s.planGroups, group] }));
-        return send(group, snapshot);
+        snapshot = await mutate((s) => ({
+          ...s,
+          planGroups: [...s.planGroups, newPlanGroup(input.date, input, s.settings)],
+        }));
+        return send(snapshot.state.planGroups.at(-1), snapshot);
       }
       const groupMatch = route.match(/^\/plan-groups\/([^/]+)$/);
       if (groupMatch && ['PATCH', 'DELETE'].includes(method)) {

@@ -203,3 +203,115 @@ test('native load failure exposes restore, cancellation is safe, restored data c
     await page.evaluate(() => JSON.parse(localStorage.getItem('native-saved')!).tasks[0].title),
   ).toBe('Native next edit');
 });
+
+async function bootTaskDeletion(page: Page) {
+  const state = emptyState();
+  state.tasks.push(newTask('整理实验记录'));
+  await page.addInitScript(
+    (initial) => localStorage.setItem('dayweave.v1', JSON.stringify(initial)),
+    state,
+  );
+  await page.goto('/');
+  await page.getByRole('tab', { name: /^待办箱/ }).click();
+  await page.getByRole('button', { name: '编辑 整理实验记录', exact: true }).click();
+  return page.getByRole('dialog', { name: '编辑任务', exact: true });
+}
+
+async function holdTaskSave(page: Page, fail: boolean) {
+  await page.evaluate((fail) => {
+    Object.assign(window, {
+      clearlist: {
+        save: async (state: ReturnType<typeof emptyState>) => {
+          await new Promise<void>((resolve) =>
+            window.addEventListener('release-task-save', () => resolve(), { once: true }),
+          );
+          if (fail) throw new Error('disk full');
+          localStorage.setItem('dayweave.v1', JSON.stringify(state));
+        },
+      },
+    });
+  }, fail);
+}
+
+async function releaseTaskSave(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event('release-task-save')));
+}
+
+async function retryTaskSave(page: Page) {
+  await page.evaluate(() => {
+    window.clearlist!.save = async (state) => {
+      localStorage.setItem('dayweave.v1', JSON.stringify(state));
+    };
+  });
+  await page.getByRole('button', { name: '重试保存', exact: true }).click();
+  await expect(page.locator('.error-banner')).toHaveCount(0);
+}
+
+function savedDeletion(page: Page) {
+  return page.evaluate(
+    () => JSON.parse(localStorage.getItem('dayweave.v1')!).tasks[0].deletedAt as string | null,
+  );
+}
+
+test('failed task deletion keeps the edit draft and reports the disk error', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 960 });
+  const editor = await bootTaskDeletion(page);
+  const draft = editor.getByLabel('任务标题', { exact: true });
+  const deleteTask = editor.getByRole('button', { name: '删除当前任务', exact: true });
+  await draft.fill('尚未保存的实验记录标题');
+  await holdTaskSave(page, true);
+  await deleteTask.click();
+  await expect(deleteTask).toBeDisabled();
+  expect(
+    await page.evaluate(() =>
+      document.dispatchEvent(new CustomEvent('clearlist:back', { cancelable: true })),
+    ),
+  ).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeVisible();
+  expect(await savedDeletion(page)).toBeNull();
+  await expect(page.locator('.phone-toast')).toHaveCount(0);
+  await releaseTaskSave(page);
+  await expect(editor.getByRole('alert')).toContainText(/删除失败.*disk full/);
+  await expect(editor.getByRole('alert')).toBeInViewport();
+  await expect(draft).toHaveValue('尚未保存的实验记录标题');
+  await expect(page.getByRole('button', { name: '撤销', exact: true })).toHaveCount(0);
+  expect(await savedDeletion(page)).toBeNull();
+  await page.screenshot({
+    path: info.outputPath('dayweave-delete-save-failure-fixed.png'),
+    animations: 'disabled',
+  });
+  await editor.getByRole('button', { name: '关闭编辑任务', exact: true }).click();
+  await retryTaskSave(page);
+  expect(await savedDeletion(page)).not.toBeNull();
+});
+
+test('task deletion awaits persistence and failed undo remains recoverable', async ({ page }) => {
+  const editor = await bootTaskDeletion(page);
+  const deleteTask = editor.getByRole('button', { name: '删除当前任务', exact: true });
+  const toast = page.locator('.phone-toast');
+  await holdTaskSave(page, false);
+  await deleteTask.click();
+  await expect(deleteTask).toBeDisabled();
+  await expect(toast).toHaveCount(0);
+  expect(await savedDeletion(page)).toBeNull();
+  await releaseTaskSave(page);
+  await expect(editor).toHaveCount(0);
+  await expect(toast).toContainText('任务已删除');
+  const deletedAt = await savedDeletion(page);
+  expect(deletedAt).not.toBeNull();
+
+  await holdTaskSave(page, true);
+  await toast.getByRole('button', { name: '撤销', exact: true }).click();
+  await expect(toast.getByRole('button', { name: '正在撤销…', exact: true })).toBeDisabled();
+  expect(await savedDeletion(page)).toBe(deletedAt);
+  await releaseTaskSave(page);
+  await expect(toast).toHaveAttribute('role', 'alert');
+  await expect(toast).toContainText(/撤销失败.*disk full/);
+  expect(await savedDeletion(page)).toBe(deletedAt);
+  await retryTaskSave(page);
+  expect(await savedDeletion(page)).toBeNull();
+  await expect(page.getByRole('button', { name: '编辑 整理实验记录', exact: true })).toBeVisible();
+});

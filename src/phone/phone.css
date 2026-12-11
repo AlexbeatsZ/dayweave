@@ -637,6 +637,11 @@
   border-radius: 14px;
   font-size: 14px;
 }
+.phone-sheet-actions .form-error {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .phone-sheet-actions .primary {
   flex: 1;
   font-size: 15px;
