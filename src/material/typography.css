@@ -1,0 +1,12 @@
+:root {
+  --md-type-headline-medium: 400 1.75rem/2.25rem var(--app-font);
+  --md-type-headline-small: 400 1.5rem/2rem var(--app-font);
+  --md-type-title-large: 400 1.375rem/1.75rem var(--app-font);
+  --md-type-title-medium: 500 1rem/1.5rem var(--app-font);
+  --md-type-title-small: 500 0.875rem/1.25rem var(--app-font);
+  --md-type-body-large: 400 1rem/1.5rem var(--app-font);
+  --md-type-body-medium: 400 0.875rem/1.25rem var(--app-font);
+  --md-type-body-small: 400 0.75rem/1rem var(--app-font);
+  --md-type-label-large: 500 0.875rem/1.25rem var(--app-font);
+  --md-type-label-medium: 500 0.75rem/1rem var(--app-font);
+}

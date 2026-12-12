@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { extraPaths } from './extra-contract.js';
-import { taskSchema, listSchema, planGroupSchema, stateFields, subtaskSchema } from './model.js';
+import {
+  dateSchema,
+  taskSchema,
+  listSchema,
+  maxSubtasks,
+  planGroupSchema,
+  stateFields,
+  subtaskSchema,
+} from './model.js';
 import { eventInputSchema, eventChangesSchema, recurrenceInputSchema } from './event-contract.js';
 import { calendarEventSchema } from './event-model.js';
 import {
@@ -45,7 +53,7 @@ export const taskInputSchema = taskSchema
       .optional(),
     subtasks: z
       .array(subtaskSchema.pick({ id: true, title: true, done: true }))
-      .max(200)
+      .max(maxSubtasks)
       .optional(),
   })
   .strict();
@@ -56,11 +64,15 @@ export const taskPatchSchema = taskInputSchema
     difficulty: taskSchema.shape.difficulty.removeDefault().optional(),
   })
   .strict();
+export const taskPatchScopeSchema = z.enum(['single', 'all']).default('single');
 export const repeatInputSchema = z
   .object({
     cron: z.string().min(9).max(120),
     dateOffsets: z.array(z.number().int().min(0).max(365)).min(1).max(366),
   })
+  .strict();
+export const generationWindowInputSchema = z
+  .object({ through: dateSchema.meta({ format: 'date' }) })
   .strict();
 export const subtaskInputSchema = subtaskSchema
   .pick({ title: true, done: true })
@@ -163,11 +175,21 @@ function operation(
     },
   };
 }
+const taskPatchOperation = operation(
+  '更新本次任务，或经确认修改系列属性',
+  taskPatchSchema,
+  true,
+  taskSchema,
+);
+const generationWindowOperation = operation(
+  '请求中心扩展 Cron、日历规则（RRULE）待办和日程的生成窗口',
+  generationWindowInputSchema,
+);
 export const openapi = {
   openapi: '3.0.3',
   info: {
     title: 'Dayweave AI API',
-    version: '2.13.0',
+    version: '2.14.0',
     description:
       '时织 Windows/macOS 本机接口。应用运行时可用；实际地址与令牌见设置或用户数据目录 api.json。默认不对局域网开放。所有写入先持久化再通知界面；DELETE 任务为软删除。',
   },
@@ -211,7 +233,7 @@ export const openapi = {
       patch: operation('设置中心入口', z.object({ endpoint: z.string().min(1) }).strict()),
     },
     '/sync/ensure-tasks': {
-      post: operation('请求中心扩展重复实例', z.object({ through: z.string().date() }).strict()),
+      post: { ...generationWindowOperation },
     },
     '/server/status': { get: operation('读取无头服务器进程、profile、同步与采集状态') },
     '/server/storage': {
@@ -288,7 +310,26 @@ export const openapi = {
     },
     '/tasks/{id}': {
       get: operation('读取单个任务，含已完成和回收站状态', undefined, true),
-      patch: operation('更新任务属性', taskPatchSchema, true),
+      patch: {
+        ...taskPatchOperation,
+        description:
+          '默认只更新目标实例。scope=all&confirm=true 在同一次事务中更新同前缀的未删除任务及已有重复模板。仅传播请求中相对目标原值有变化的 title、notes、estimatedMinutes、difficulty、listId、tags。其他可编辑字段只更新目标实例。响应返回该实例。',
+        parameters: [
+          ...(taskPatchOperation.parameters ?? []),
+          {
+            in: 'query',
+            name: 'scope',
+            schema: json(taskPatchScopeSchema),
+            description: 'single 只改目标实例。all 包含同系列的独立修改以及重复模板。',
+          },
+          {
+            in: 'query',
+            name: 'confirm',
+            schema: { type: 'boolean' },
+            description: 'scope=all 时必须为 true，否则返回 400。',
+          },
+        ],
+      },
       delete: operation('将任务移入回收站', undefined, true),
     },
     '/tasks/{id}/complete': {
@@ -301,8 +342,8 @@ export const openapi = {
     '/tasks/{id}/reopen': { post: operation('重新打开已完成任务', completionInputSchema, true) },
     '/tasks/{id}/restore': { post: operation('从回收站恢复任务', undefined, true) },
     '/tasks/{id}/repeat': {
-      put: operation('配置该系列 Cron 与日期偏移；生成由同步中心负责', repeatInputSchema, true),
-      delete: operation('停止以后生成，保留已有实例', undefined, true),
+      put: operation('保存待办系列的五字段 Cron 与日期偏移，支持离线编辑', repeatInputSchema, true),
+      delete: operation('停用该系列的 Cron，保留已生成实例和发生台账', undefined, true),
     },
     '/tasks/{id}/subtasks': {
       post: operation('按稳定 ID 增量新增子任务', subtaskInputSchema, true),
@@ -314,7 +355,7 @@ export const openapi = {
       ]),
       delete: operation('软删除子任务', undefined, ['id', 'subtaskId']),
     },
-    '/repeat-rules': { get: operation('读取重复规则与触发实例对应关系') },
+    '/repeat-rules': { get: operation('读取待办的 Cron 规则、模板与发生台账') },
     '/events': {
       get: operation('读取独立日程，支持 date 日期过滤'),
       post: operation('创建日程实例', eventInputSchema),
@@ -337,13 +378,23 @@ export const openapi = {
       delete: operation('停止日程系列的后续生成', undefined, true),
     },
     '/tasks/{id}/recurrence': {
-      put: operation('配置待办 RRULE、RDATE、EXDATE，保留多日期偏移', recurrenceInputSchema, true),
-      delete: operation('停止待办系列的后续生成', undefined, true),
+      put: operation(
+        '保存待办系列的日历规则（RRULE、RDATE、EXDATE）与日期偏移，支持离线编辑',
+        recurrenceInputSchema,
+        true,
+      ),
+      delete: operation('停用该系列的日历规则，保留已生成实例和发生台账', undefined, true),
     },
-    '/recurrences': { get: operation('读取共用重复规则与稳定实例账本') },
+    '/recurrences': { get: operation('读取待办和日程的日历规则（RRULE）、模板与发生台账') },
     '/arrangements/migration': { get: operation('读取课程迁移计数及无法确定语义的待核对任务') },
     '/repeat-rules/generate': {
-      post: operation('请求中心扩展生成窗口', z.object({ through: z.string() }).strict()),
+      post: {
+        ...generationWindowOperation,
+        responses: {
+          ...generationWindowOperation.responses,
+          '503': { description: '未连接同步中心，或中心未能完成生成请求' },
+        },
+      },
     },
     '/plan-groups/presets': { get: operation('读取上午、下午、晚上预设时段的标题和具体范围') },
     '/plan-groups': {

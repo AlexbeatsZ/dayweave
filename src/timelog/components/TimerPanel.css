@@ -72,7 +72,7 @@
 .timelog-module .activity-edit:hover {
   color: var(--accent);
 }
-.timelog-module .activity-timer-panel .activity-tile {
+.timelog-module .activity-timer-panel :is(.activity-tile, .activity-create) {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -83,21 +83,23 @@
   padding: 10px 4px;
   border-radius: 16px;
   background: transparent;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  touch-action: pan-y;
   transition:
     background 0.16s,
     transform 0.16s;
 }
-.timelog-module .activity-timer-panel .activity-tile:hover {
+.timelog-module .activity-timer-panel .activity-tile {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}
+.timelog-module .activity-timer-panel :is(.activity-tile, .activity-create):hover {
   background: var(--hover);
 }
-.timelog-module .activity-tile:active {
+.timelog-module :is(.activity-tile, .activity-create):active {
   transform: scale(0.96);
 }
-.timelog-module .activity-timer-panel .activity-tile .activity-mark {
+.timelog-module .activity-timer-panel :is(.activity-tile, .activity-create) .activity-mark {
   display: grid;
   place-items: center;
   width: 40px;
@@ -116,20 +118,13 @@
   text-align: center;
 }
 .timelog-module .activity-timer-panel .activity-create {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 74px;
   align-self: start;
-  margin-top: 10px;
-  border-radius: 18px;
-  border: 1px dashed var(--line);
-  color: var(--muted);
-  background: transparent;
-  font-size: 12px;
+  color: var(--accent);
+  padding-inline: 0;
+}
+.timelog-module .activity-create-label {
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 @media (hover: hover) and (pointer: fine) {
   .timelog-module .activity-touch-hint {
@@ -141,10 +136,6 @@
   .timelog-module .activity-edit {
     display: inline-flex;
   }
-}
-.timelog-module .activity-create:hover {
-  color: var(--accent);
-  border-color: var(--accent);
 }
 .timelog-module .timer-session {
   max-width: 880px;
@@ -449,17 +440,13 @@
   .timelog-module .activity-group h3 {
     margin-bottom: 20px;
   }
-  .timelog-module .activity-timer-panel .activity-tile .activity-mark {
+  .timelog-module .activity-timer-panel :is(.activity-tile, .activity-create) .activity-mark {
     width: 44px;
     height: 44px;
   }
-  .timelog-module .activity-timer-panel .activity-tile {
+  .timelog-module .activity-timer-panel :is(.activity-tile, .activity-create) {
     min-height: 92px;
     padding-block: 8px;
-  }
-  .timelog-module .activity-timer-panel .activity-create {
-    min-height: 86px;
-    margin-top: 12px;
   }
   .timelog-module .timer-footer-actions {
     bottom: 0;
@@ -496,7 +483,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .timelog-module .activity-tile {
+  .timelog-module :is(.activity-tile, .activity-create) {
     transition: none;
   }
 }

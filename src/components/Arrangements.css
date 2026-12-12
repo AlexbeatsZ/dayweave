@@ -201,38 +201,23 @@
   place-items: center;
 }
 .event-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
   min-width: 0;
 }
-.event-form form,
-.recurrence-editor,
-.recurrence-definition {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-.event-form label,
-.recurrence-editor label {
+.event-form label {
   display: flex;
   flex-direction: column;
   gap: 7px;
   min-width: 0;
+  font: var(--md-type-label-medium);
 }
 .event-form input:not([type='checkbox']):not([type='color']),
 .event-form select,
-.event-form textarea,
-.recurrence-editor input,
-.recurrence-editor select,
-.recurrence-editor textarea {
+.event-form textarea {
   width: 100%;
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
-  font: inherit;
-  font-size: 16px;
+  font: var(--md-type-body-large);
   padding: 9px;
   color: inherit;
   background: var(--bg);
@@ -242,18 +227,65 @@
 .event-form .event-checkbox {
   flex-direction: row;
   align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  cursor: pointer;
+  font: var(--md-type-body-large);
+}
+.event-checkbox > :where(input[type='checkbox']) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--md-sys-color-primary);
+  cursor: pointer;
+}
+:root .event-form .event-checkbox > input:focus-visible {
+  outline-offset: 3px;
+}
+.event-composer-body input[type='number'] {
+  appearance: textfield;
+}
+.event-composer-body input[type='number']::-webkit-inner-spin-button,
+.event-composer-body input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+:root .event-form .event-composer-body textarea {
+  resize: none;
+  overflow-y: auto;
+}
+@media (forced-colors: active) {
+  :root .event-form .event-checkbox > input[type='checkbox'].m3-switch {
+    appearance: auto;
+    width: 18px;
+    min-width: 0;
+    height: 18px;
+    min-height: 0;
+    border: revert;
+    border-radius: revert;
+    background: revert;
+  }
+  :root .event-checkbox > input[type='checkbox'].m3-switch::before {
+    content: none;
+  }
+  :root .event-form .event-checkbox > input:focus-visible {
+    outline-color: Highlight;
+  }
 }
 .event-form-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
-.event-form fieldset,
-.recurrence-editor {
+.event-periods {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 12px;
   min-width: 0;
+}
+.event-periods > legend {
+  font: var(--md-type-label-medium);
 }
 .event-period {
   display: flex;
@@ -264,21 +296,60 @@
 .event-period input {
   flex: 1;
 }
-.event-period .button {
-  padding: 8px;
+.event-composer-body .color-choices {
+  display: grid;
+  grid-template-columns: repeat(6, 48px);
+  column-gap: clamp(0px, calc((100% - 288px) / 5), 8px);
+  margin: 0;
 }
-.event-form footer {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-  padding-top: 12px;
-  background: var(--bg);
+.event-composer-body .color-choices button {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  padding: 10px;
+  border: 0;
+  background-clip: content-box;
 }
-.event-form footer .danger {
-  margin-right: auto;
+.event-composer-body .color-choices .selected-color {
+  outline: none;
+}
+.event-composer-body .color-choices .selected-color::before {
+  position: absolute;
+  inset: 7px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  content: '';
+  pointer-events: none;
+}
+.event-composer-body .color-choices button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.event-composer-body .custom-color {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 48px;
+  margin: 2px 0 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+:root .event-composer-body .custom-color input[type='color'] {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 7px;
+  cursor: pointer;
+}
+@media (max-width: 350px) {
+  .event-composer-body .color-choices {
+    justify-content: center;
+    margin-inline: -8px;
+  }
+  :root .event-composer-body .event-period input[type='time'] {
+    padding-inline: 8px;
+  }
 }
 .event-day-list {
   display: flex;
@@ -353,9 +424,6 @@
   }
   .arrangement-controls {
     margin-bottom: 8px;
-  }
-  .event-form footer .primary {
-    flex: 1;
   }
 }
 .arrangement-teaching-week {

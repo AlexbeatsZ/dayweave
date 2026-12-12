@@ -22,12 +22,7 @@ export function ScheduleSettings() {
       setError(cause instanceof Error ? cause.message : String(cause)),
     );
   };
-  const warnings = [
-    ...report.needsReview.map((task) => `${task.title} · ${task.reason}`),
-    ...report.legacyRepeats
-      .filter((rule) => rule.warning)
-      .map((rule) => `${rule.cron} · ${rule.warning}`),
-  ];
+  const warnings = report.needsReview.map((task) => `${task.title} · ${task.reason}`);
   return (
     <>
       <section className="settings-section">

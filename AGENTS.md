@@ -6,6 +6,10 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 
 # Current State
 
+- 2026-12-11 默认启用共享 Material 文字角色。待办与日程表单、日期导航按用途复用文字、图标、填充主按钮和连接式按钮组。计时活动库的组内新增与活动网格对齐。组件选择及对应 Google 来源见 `docs/design/material-expressive.md`。
+
+- 2026-12-11 候选源码客户端 0.5.26/code48、Server 0.2.20、OpenAPI 2.14.0、状态 JSON 2/业务协议 4。待办默认保存本次，确认后将实际改变的系列属性应用到同前缀实例和已有模板。日历规则（RRULE）与五字段 Cron 都可离线配置和停用，同一系列最多启用一种。中心按最后收到并接受的写入合并同字段修改，本机陈旧 delta 整笔拒绝。只有中心生成实例，每个系列同一原始业务日最多自动生成一条，改期或删除的实例继续占用原日。待办和日程共用折叠重复设置、系列确认和固定保存栏。详见 `docs/log/2026-12.md`。
+
 - 2026-12-11 完成 0.5.26 候选源码缺陷修复。Modal 统一处理嵌套返回，时段的当前勾选与只读历史分开呈现，未完成序号按任务去重，删除和撤销等待落盘。旧档案保留原时段，`commitState` 按状态的时区和日界线拒绝新增、改入或恢复无效范围。目标脚本读取有效子任务和当前课程实例，按可读输入变化重算历史，写回前复核输入快照，`ctx.util` 使用同一快照的时间设置。固定 ScriptJudge 回归的时钟并补跨日测试。290 项 Node、24 项隔离浏览器、类型与改动文件格式检查通过，详见 `docs/log/2026-12.md`。
 
 - 2026-12-09 候选源码客户端0.5.26/code48、Server0.2.20、OpenAPI2.13.0/业务协议4：同日多时段、from/until范围与预设、带时段归属的完成事实和历史投影；活动/FAB/任务计时图标收敛，自动记录以稳定deviceId着色且Material不覆盖边条。278项Node、类型/格式和相关58项浏览器分批通过，真实隔离HTTP/CLI、delta/同步/DST和脚本投影已覆盖。预览Mac `.local/preview/task-slots/`；尚未打包/发布/安装，生产仍为下述0.5.25/0.2.19。
@@ -13,7 +17,7 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 - 2026-12-02 用户确定采用 Pixel / Material 3 Expressive，设计分支与本地主分支已整合到 `main`。主导航为待办/记录/目标/安排/统计，手机五等宽底栏、桌面常驻侧栏；记录只有时间线/计时，目标分为进行/完成。原生 Pixel Material You 课程小组件保留，同一响应式树跨断点不丢状态。
 - 目标标题 `name` 与多行介绍 `description` 分开，介绍最多 10000 字符。新增 `kind: experience`，没有周期、进度或判定；不进入上期统计、热力图与脚本数据。归档使用既有 `archived`，进入完成并可恢复，编辑不会自动恢复；当期达标不自动归档。完成页无新增、计数或勾选。目标页底部说明已移除。
 - 任务只按手动 `order` 排列；优先级编辑/周视图标签/排序及日期、难度排序已移除。旧 priority 仅兼容读取/同步，POST/PATCH 不接受。完成状态与置顶分组保留。
-- OpenAPI 为 2.12.0，状态 JSON 版本 2、业务同步协议 3。经验类型要求中心与所有客户端配套升级；本轮已按用户授权先中心后客户端完成升级，没有改写生产业务内容。
+- 生产 OpenAPI 为 2.12.0，状态 JSON 版本 2、业务同步协议 3。经验类型要求中心与所有客户端配套升级；已按用户授权先中心后客户端完成升级，没有改写生产业务内容。
 - 0.5.22 业务整合验收：274 项 Node、完整类型/格式、28 项相关浏览器和 4 项主题/活动补充流程通过；Android 编译/lint/28 项 JVM、Mac 与 Windows 各8项中心集成、CLI、桌面/API/托盘、Windows portable 通过。32 张隔离预览含默认/自定义浅深色。
 - 2026-12-05 客户端 0.5.25/code47 已发布并原位安装 Mac、OMEN、ROG 桌面、Redmi K70、小米平板 6 Pro；Server 0.2.19/PID32140 不变。Mac（固定证书）和 OMEN 已恢复托盘并 connected/synced，ROG 桌面保持关闭；两台 Android 沿用原签名，UID/首次安装时间/组件绑定保持。Release v0.5.25 为 latest，11项资产名称/大小/上传状态核对通过；server-v0.2.19 独立发布。
 - 0.5.23 加载指示器去掉 contained 有色圆形底，仅显示主题 primary 图案。4项相关浏览器（含6种启动配色）、完整类型/格式、Web/Electron构建、Android release/lint/JVM、Mac固定证书和正式包API冒烟、Windows构建/collector/portable通过。
@@ -29,7 +33,7 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 # Active Work
 
 - 等待用户审阅0.5.26隔离界面后授权交付。协议4必须先中心、后全部客户端升级，保留原profile/配对/Task ID和记录；AI Decision0.1.61配套dates数组与start→from，Telegram附件读取由其仓库独立交付。当前不能对协议3生产中心写入多时段新字段。
-- 等产品确认结束时段能否补勾、跨时段拖动是移动还是追加、复制是否带未保存草稿，以及保存中关闭的交互。任务系列操作的共享领域事务与批量 API 另行处理。
+- 等产品确认结束时段能否补勾、跨时段拖动是移动还是追加、复制是否带未保存草稿，以及保存中关闭的交互。
 
 - 手机和平板已安装并启动新版；实体原生界面/系统色切换、前后台与自然同步仍待正常使用验收。0.5.22已验证两台 Android 的系统动态色资源读取，以及Mac/Windows正式包的系统强调色与自定义配色。
 - `codex/behavior-rule-goals` 中倒计时到期提醒仍是待审阅功能，未并入；只纳入其中独立、安全且已验证的网关改动。`feat/watch-bridge` 的旧手表原型已被现行 S4 实现取代，保留历史分支，不恢复旧页面。
@@ -77,7 +81,7 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 
 - `docs/design/arrangements.md` — Task/Event modes, periods, RRULE, stable instances, migration and Event-only calendar export/import.
 
-- docs/design/task-system.md: Task field inventory, dates/difficulty/history, hub Cron, fine-grained LWW, v1 identity/reference migration, protocol2 and coordinated rollback.
+- `docs/design/task-system.md` — Task fields, dates and history, hub-owned RRULE and Cron, field-level sync, identity migration and coordinated rollback.
 
 - docs/design/goal-scripts.md and docs/goal-scripts.md: goal script library, QuickJS sandbox, `ctx` data interface, hub-computed results.
 

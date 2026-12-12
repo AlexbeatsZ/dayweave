@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { civilDateKey, dayPlanGroups, fromDateKey, shiftDate, type Task } from '../model';
 import { useStore } from '../store';
 import { useSwipeTabs } from '../phone/Navigation';
+import { IconAction } from './IconAction';
 import { Modal } from './Modal';
 
 /** One date map draft, shared by new/edit on every screen size. */
@@ -77,66 +78,69 @@ export function TaskDatesEditor({
       </div>
       {Object.keys(dates)
         .sort()
-        .map((day) => (
-          <div className="task-date-line" key={day}>
-            <span>{day === '∞' ? '待定' : day}</span>
-            {day !== '∞' && (
-              <>
-                <div className="task-slot-choices" role="group" aria-label={`${day} 时段`}>
-                  <button
-                    type="button"
-                    aria-pressed={!slotIds(dates[day]).length}
-                    onClick={() => onChange({ ...dates, [day]: null })}
-                  >
-                    不定时段
-                  </button>
-                  {dayPlanGroups(data, day).map((group) => {
-                    const ids = slotIds(dates[day]);
-                    const selected = ids.includes(group.id);
-                    return (
-                      <button
-                        type="button"
-                        key={group.id}
-                        aria-pressed={selected}
-                        onClick={() =>
-                          onChange({
-                            ...dates,
-                            [day]: slotValue(
-                              selected ? ids.filter((id) => id !== group.id) : [...ids, group.id],
-                            ),
-                          })
-                        }
-                      >
-                        {group.title}
-                        {group.from && group.until ? ` ${group.from}–${group.until}` : ''}
-                      </button>
-                    );
-                  })}
-                </div>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={`新建 ${day} 时段`}
-                  onClick={() => onCreateGroup(day)}
-                >
-                  <Plus size={16} />
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`移除日期 ${day}`}
-              onClick={() => {
-                const next = { ...dates };
-                delete next[day];
-                onChange(next);
-              }}
-            >
-              <X size={16} />
-            </button>
-          </div>
-        ))}
+        .map((day) => {
+          const groups = day === '∞' ? [] : dayPlanGroups(data, day);
+          const ids = slotIds(dates[day]);
+          return (
+            <div className={`task-date-line${groups.length ? ' has-slots' : ''}`} key={day}>
+              <span>{day === '∞' ? '待定' : day}</span>
+              {day !== '∞' && (
+                <>
+                  <div className="task-slot-choices" role="group" aria-label={`${day} 时段`}>
+                    <button
+                      type="button"
+                      aria-pressed={!ids.length}
+                      onClick={() => onChange({ ...dates, [day]: null })}
+                    >
+                      不定时段
+                    </button>
+                    {groups.map((group) => {
+                      const selected = ids.includes(group.id);
+                      return (
+                        <button
+                          type="button"
+                          key={group.id}
+                          aria-pressed={selected}
+                          onClick={() =>
+                            onChange({
+                              ...dates,
+                              [day]: slotValue(
+                                selected ? ids.filter((id) => id !== group.id) : [...ids, group.id],
+                              ),
+                            })
+                          }
+                        >
+                          {group.title}
+                          {group.from && group.until && (
+                            <>
+                              {' '}
+                              <span className="task-slot-clock">
+                                {group.from}–{group.until}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <IconAction label={`新建 ${day} 时段`} onClick={() => onCreateGroup(day)}>
+                    <Plus aria-hidden />
+                  </IconAction>
+                </>
+              )}
+              <IconAction
+                label={`移除日期 ${day}`}
+                onClick={() => {
+                  const next = { ...dates };
+                  delete next[day];
+                  onChange(next);
+                }}
+              >
+                <X aria-hidden />
+              </IconAction>
+            </div>
+          );
+        })}
       {calendar && (
         <Modal
           title="选择安排日期"
@@ -147,27 +151,23 @@ export function TaskDatesEditor({
           <section aria-label="安排日期月历" {...swipe}>
             <header className="task-calendar-heading">
               <div className="task-calendar-month">
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="上个月"
+                <IconAction
+                  label="上个月"
                   disabled={month === '2000-01'}
                   onClick={() => setMonth(moveMonth(-1))}
                 >
-                  <ChevronLeft size={18} />
-                </button>
+                  <ChevronLeft aria-hidden />
+                </IconAction>
                 <strong aria-live="polite">
                   {month.slice(0, 4)}年{Number(month.slice(5))}月
                 </strong>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="下个月"
+                <IconAction
+                  label="下个月"
                   disabled={month === '2200-12'}
                   onClick={() => setMonth(moveMonth(1))}
                 >
-                  <ChevronRight size={18} />
-                </button>
+                  <ChevronRight aria-hidden />
+                </IconAction>
               </div>
               <button
                 type="button"
@@ -203,7 +203,7 @@ export function TaskDatesEditor({
           </section>
           <button
             type="button"
-            className="button primary task-calendar-done"
+            className="m3-action task-calendar-done"
             onClick={() => setCalendar(false)}
           >
             完成

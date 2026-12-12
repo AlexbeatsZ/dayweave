@@ -271,7 +271,11 @@ export function MobileApp() {
       void window.clearlist?.sync
         ?.ensureTasks?.(day)
         .then((status) => {
-          if (status.error && data.repeatRules.some((rule) => rule.enabled))
+          if (
+            status.error &&
+            (data.repeatRules.some((rule) => rule.enabled) ||
+              data.recurrences.some((rule) => rule.target === 'task' && rule.enabled))
+          )
             setToast({ text: status.error });
         })
         .catch((error) => setToast({ text: String(error) }));

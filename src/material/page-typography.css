@@ -1,0 +1,101 @@
+/* A text role keeps the same scale on every page and at every shell width. */
+:root .material-expressive .phone-header h1 {
+  font: var(--md-type-headline-small);
+}
+
+:root .material-expressive .app-nav > button small,
+:root .material-expressive .phone-sidebar-group > header h3,
+:root .settings-modal .settings-nav button,
+:root .material-expressive .phone-tabs small {
+  font: var(--md-type-label-medium);
+}
+
+:root .material-expressive .phone-tabs button,
+:root .material-expressive .phone-sidebar-link,
+:root .material-expressive .arrangement-toolbar button,
+:root .material-expressive .arrangement-mode-switch,
+:root .material-expressive .phone-section-heading .text-button,
+:root .material-expressive .fab-label,
+:root .material-expressive .timelog-module .activity-text > strong,
+:root .material-expressive .timelog-module .activity-create-label,
+:root .material-expressive .timelog-module .fill-actions button,
+:root .settings-modal .theme-choice,
+:root .settings-modal .calendar-feed-types button {
+  font: var(--md-type-label-large);
+}
+
+:root .material-expressive .phone-section-heading h2,
+:root .material-expressive .phone-week-heading > label,
+:root .material-expressive .plan-group > header h3,
+:root .material-expressive .completed-plans > summary,
+:root .material-expressive .calendar-toolbar h2,
+:root .material-expressive .phone-analysis-card h2,
+:root .material-expressive .chart-card h3,
+:root .material-expressive .timelog-module .phone-timeline-day > h2,
+:root .material-expressive .timelog-module .goal-group > header h2,
+:root .material-expressive .timelog-module .activity-library-heading h2,
+:root .material-expressive .timelog-module .activity-group h3,
+:root .material-expressive .timelog-module .timer-section-title h3,
+:root .settings-modal .settings-section h3 {
+  font: var(--md-type-title-medium);
+}
+
+:root .material-expressive .phone-tasks .task-title,
+:root .material-expressive .timelog-module .goal-card h3,
+:root .material-expressive .timelog-module .record-card:not(.usage-block) .card-content h3,
+:root .material-expressive .next-class h3,
+:root .material-expressive .next-class.compact h3,
+:root .settings-modal .about-block strong {
+  font: var(--md-type-title-medium);
+}
+
+:root .material-expressive .week-task-title,
+:root .material-expressive .arrangement-event > strong {
+  font: var(--md-type-title-small);
+}
+
+:root .material-expressive .phone-empty h2,
+:root .material-expressive .phone-summary-grid strong {
+  font: var(--md-type-title-large);
+}
+
+:root .settings-modal .timezone-setting,
+:root .settings-modal .timezone-setting :is(input, select) {
+  font: var(--md-type-body-large);
+}
+
+:root .material-expressive .phone-task-preview,
+:root .material-expressive .phone-tasks .task-subtasks,
+:root
+  .material-expressive
+  .timelog-module
+  :is(.goal-description, .goal-experience-text, .record-note),
+:root .material-expressive .usage-compare-summary,
+:root .settings-modal .about-block p,
+:root .settings-modal .sync-settings details > summary {
+  font: var(--md-type-body-medium);
+}
+
+:root .material-expressive .phone-tasks .task-meta,
+:root .material-expressive .phone-tasks .task-history-note,
+:root .material-expressive .plan-group > header > span,
+:root .material-expressive .arrangement-day-heading > span,
+:root .material-expressive .arrangement-event > :is(span, small),
+:root .material-expressive .calendar-toolbar .arrangement-teaching-week,
+:root .material-expressive .phone-summary-grid span,
+:root .material-expressive .phone-analysis-card header > span,
+:root .material-expressive .timelog-module .activity-library-heading p,
+:root .material-expressive .timelog-module .activity-group h3 small,
+:root .material-expressive .timelog-module :is(.goal-match, .goal-card-status),
+:root .material-expressive .timelog-module .goal-group > header > span,
+:root .material-expressive .timelog-module .record-card:not(.usage-block) .card-meta,
+:root .settings-modal .field-hint {
+  font: var(--md-type-body-small);
+}
+
+@media (max-width: 360px) {
+  /* Let longer category labels claim more of the available row width. */
+  :root .settings-modal .settings-nav {
+    grid-template-columns: repeat(5, minmax(max-content, 1fr));
+  }
+}

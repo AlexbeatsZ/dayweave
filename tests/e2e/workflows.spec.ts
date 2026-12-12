@@ -34,6 +34,7 @@ test('create a list, edit a task, complete and reopen it, undo deletion and reta
   await editor.getByLabel('任务备注').fill('先看摘要和方法');
   await editor.getByLabel('添加子任务').fill('阅读摘要');
   await editor.getByLabel('添加子任务').press('Enter');
+  await editor.getByRole('button', { name: '重复 不重复', exact: true }).click();
   await expect(editor.getByLabel('重复频率')).toBeEnabled();
   await expect(editor.getByLabel('重复频率')).toHaveValue('');
   await editor.getByRole('button', { name: '保存任务', exact: true }).click();
@@ -58,6 +59,100 @@ test('create a list, edit a task, complete and reopen it, undo deletion and reta
   await expect(page.getByRole('button', { name: '编辑 阅读论文', exact: true })).toHaveCount(1);
   await expect(page.getByRole('button', { name: '编辑清单 研究', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '搜索任务', exact: true })).toHaveCount(0);
+});
+
+test('the repeat row opens by keyboard and advanced date lists keep delimiters while typing', async ({
+  page,
+}) => {
+  await createTask(page, '每周复习');
+  await page.getByRole('button', { name: '编辑 每周复习', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: '编辑任务', exact: true });
+  const row = editor.getByRole('button', { name: /^重复 / });
+  const frequency = editor.getByLabel('重复频率', { exact: true });
+  const advance = editor.getByRole('button', { name: '高级设置', exact: true });
+  const rrule = editor.getByLabel('RRULE 1', { exact: true });
+  const extra = editor.getByLabel('额外日期 1', { exact: true });
+  const excluded = editor.getByLabel('排除日期 1', { exact: true });
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
+  await expect(frequency).toBeHidden();
+  await row.focus();
+  await row.press('Enter');
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  await expect(frequency).toHaveValue('');
+  await frequency.selectOption('FREQ=DAILY');
+  await expect(row).toHaveAccessibleName('重复 每天');
+  const date = shiftDate(dateKey(), 6);
+  await editor.getByLabel('首次发生 1', { exact: true }).fill(date);
+  await expect(advance).toHaveAttribute('aria-expanded', 'false');
+  await expect(rrule).toBeHidden();
+  await frequency.selectOption('custom');
+  await expect(frequency).toHaveValue('custom');
+  await expect(advance).toHaveAttribute('aria-expanded', 'true');
+  await expect(rrule).toHaveValue('FREQ=DAILY');
+  await rrule.fill('FREQ=WEEKLY;COUNT=5');
+  await expect(row).toHaveAccessibleName('重复 每周 · 共 5 次');
+
+  const firstExtra = shiftDate(date, 2);
+  const secondExtra = shiftDate(date, 3);
+  const lastExtra = shiftDate(date, 4);
+  const firstExcluded = shiftDate(date, 7);
+  const secondExcluded = shiftDate(date, 14);
+  await extra.pressSequentially(`${firstExtra}, `);
+  await expect(extra).toHaveValue(`${firstExtra}, `);
+  await extra.pressSequentially(secondExtra);
+  await extra.press('Enter');
+  await extra.pressSequentially(lastExtra);
+  await expect(extra).toHaveValue(`${firstExtra}, ${secondExtra}\n${lastExtra}`);
+  await excluded.pressSequentially(firstExcluded);
+  await page.keyboard.insertText('，');
+  await excluded.pressSequentially('2027-02-31');
+  await expect(excluded).toHaveAttribute('aria-invalid', 'true');
+  await expect(editor.getByText('请输入有效日期。', { exact: true })).toBeVisible();
+  await editor.getByRole('button', { name: '保存任务', exact: true }).click();
+  await expect(editor.getByRole('alert')).toBeVisible();
+  await expect(excluded).toHaveValue(`${firstExcluded}，2027-02-31`);
+  await row.press('Space');
+  await expect(excluded).toBeHidden();
+  await row.press('Space');
+  await expect(excluded).toHaveValue(`${firstExcluded}，2027-02-31`);
+  await excluded.press('End');
+  for (let index = 0; index < 10; index++) await excluded.press('Backspace');
+  await excluded.pressSequentially(secondExcluded);
+  await expect(excluded).toHaveValue(`${firstExcluded}，${secondExcluded}`);
+  await expect(excluded).not.toHaveAttribute('aria-invalid', 'true');
+
+  await editor.getByRole('button', { name: '保存任务', exact: true }).click();
+  await expect(editor).toBeHidden();
+  const saved = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('dayweave.v1')!);
+    return state.recurrences[0].definitions;
+  });
+  expect(saved).toEqual([
+    {
+      dtstart: date,
+      rrule: 'FREQ=WEEKLY;COUNT=5',
+      timeZone: 'Asia/Shanghai',
+      rdate: [firstExtra, secondExtra, lastExtra],
+      exdate: [firstExcluded, secondExcluded],
+    },
+  ]);
+
+  await page.getByRole('button', { name: '编辑 每周复习', exact: true }).click();
+  await row.click();
+  await expect(frequency).toHaveValue('FREQ=WEEKLY');
+  await frequency.selectOption('FREQ=DAILY');
+  await advance.click();
+  await expect(rrule).toHaveValue('FREQ=DAILY;COUNT=5');
+  await rrule.fill('FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20271231');
+  await expect(frequency).toHaveValue('custom');
+  await expect(frequency.locator('option[value="FREQ=DAILY"]')).toHaveJSProperty('disabled', true);
+  await expect(
+    editor.getByText('此规则含自定义条件，请在高级设置中修改。', { exact: true }),
+  ).toBeVisible();
+  await rrule.fill('FREQ=WEEKLY;UNTIL=20271231');
+  await frequency.selectOption('FREQ=MONTHLY');
+  await expect(rrule).toHaveValue('FREQ=MONTHLY;UNTIL=20271231');
+  await expect(row).toHaveAccessibleName('重复 每月 · 至 2027-12-31');
 });
 
 test('internal backup merge remains idempotent without normal import or export UI', async ({

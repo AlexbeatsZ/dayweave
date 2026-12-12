@@ -5,7 +5,7 @@ import { shiftDay, zoneDateKey, zoneClock } from './timezone.js';
 import { Temporal } from '@js-temporal/polyfill';
 import type { Schedule } from './schedule.js';
 import { taskPrefix } from './task-domain.js';
-import { nextInstanceId, cronToRecurrence } from './recurrence.js';
+import { nextInstanceId } from './recurrence.js';
 
 const namespace = '19e27cdb-af57-4806-84d6-de5ba11229b7';
 export const calendarPrefix = (value: string) => uuidv5(value, namespace);
@@ -250,24 +250,6 @@ export function arrangementMigrationReport(state: AppState) {
     legacyOccurrences: state.schedule.events.length,
     migratedEvents: state.calendarEvents.filter((row) => row.source?.kind.startsWith('legacy-'))
       .length,
-    legacyRepeats: state.repeatRules.map((rule) => {
-      const recurrence =
-        rule.recurrence ??
-        cronToRecurrence(
-          rule.cron,
-          zoneDateKey(Date.parse(rule.startAt), state.settings.timeZone),
-          state.settings.timeZone,
-          state.settings.dayStartsAt,
-        );
-      return {
-        prefix: rule.prefix,
-        cron: rule.cron,
-        recurrence,
-        warning: recurrence
-          ? null
-          : (rule.migrationWarning ?? '此 Cron 保留兼容执行，请核对后再调整为 RRULE'),
-      };
-    }),
     // Existing tags are user data. Older schemas provide no reliable event marker or times.
     needsReview: state.tasks
       .filter((task) => !task.deletedAt && task.tags.includes('事件'))

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
 import { materialPreviewState, previewNow } from '../fixtures/material-preview';
 
 test('Material surfaces, icons and task editing fit 360–1440px without loading remote assets', async ({
@@ -47,6 +47,87 @@ test('Material surfaces, icons and task editing fit 360–1440px without loading
   }
   expect(remote).toEqual([]);
 });
+
+for (const width of [390, 1440]) {
+  test(`shared text roles have the same typography across pages at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.clock.setFixedTime(previewNow);
+    await page.addInitScript(
+      (state) => localStorage.setItem('dayweave.v1', JSON.stringify(state)),
+      materialPreviewState(),
+    );
+    await page.goto('/');
+    const mobile = width < 701;
+    const nav = page.getByRole('navigation', { name: mobile ? '手机底部导航' : '主导航' });
+    const primaryButton = (label: string) =>
+      nav.getByRole('button', { name: mobile ? `手机${label}` : label, exact: true });
+    const type = async (element: Locator, fontSize: number, lineHeight: number) => {
+      await expect(element).toBeVisible();
+      await expect(element).toHaveCSS('font-size', `${fontSize}px`);
+      await expect(element).toHaveCSS('line-height', `${lineHeight}px`);
+    };
+    const openPage = async (label: string) => {
+      const button = primaryButton(label);
+      await type(button.locator('small'), 12, 16);
+      await button.click();
+      const heading = page.getByRole('heading', { level: 1, name: label, exact: true });
+      await type(heading, 24, 32);
+    };
+
+    await openPage('待办');
+    await type(page.locator('.phone-section-heading h2'), 16, 24);
+    await type(page.locator('.task-title', { hasText: '整理量子化学课堂笔记' }), 16, 24);
+    await type(page.locator('.task-meta').first(), 12, 16);
+
+    await openPage('记录');
+    await page.getByRole('tab', { name: '时间线' }).click();
+    await type(page.locator('.phone-timeline-day > h2').first(), 16, 24);
+    await type(page.locator('[data-record-id="study-record"] .card-content h3'), 16, 24);
+    await type(page.locator('[data-record-id="study-record"] .record-note'), 14, 20);
+    await type(page.getByRole('button', { name: /^填满上方空闲时间/ }).first(), 14, 20);
+    await page.getByRole('tab', { name: '计时' }).click();
+    await type(page.getByRole('heading', { name: '选择活动' }), 16, 24);
+    await type(page.locator('.activity-text > strong').first(), 14, 20);
+    await type(page.locator('.activity-create-label').first(), 14, 20);
+
+    await openPage('目标');
+    await type(page.getByRole('heading', { name: '经验', exact: true }), 16, 24);
+    await type(page.getByRole('heading', { name: '先开始，再优化' }), 16, 24);
+    await type(page.locator('.goal-experience-text'), 14, 20);
+
+    await openPage('安排');
+    await type(page.locator('.calendar-toolbar h2'), 16, 24);
+
+    await openPage('统计');
+    await type(page.getByRole('heading', { name: '每日待办' }), 16, 24);
+
+    if (mobile) await page.getByRole('button', { name: '打开导航', exact: true }).click();
+    await page.getByRole('button', { name: '设置与同步', exact: true }).click();
+    const settings = page.getByRole('dialog', { name: '设置', exact: true });
+    await type(settings.getByRole('heading', { name: '设置', exact: true }), 24, 32);
+    await type(settings.getByRole('heading', { name: '外观', exact: true }), 16, 24);
+    await type(settings.locator('.settings-nav button').first(), 12, 16);
+    await type(settings.getByLabel('日程时区', { exact: true }), 16, 24);
+    if (mobile) {
+      await page.setViewportSize({ width: 320, height: 640 });
+      const categories = settings.getByRole('navigation', { name: '设置分类' });
+      await expect(categories.getByRole('button')).toHaveCount(5);
+      expect(await categories.evaluate((nav) => nav.scrollWidth <= nav.clientWidth)).toBe(true);
+      const labelsFit = await categories.getByRole('button').evaluateAll((buttons) =>
+        buttons.every((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button.querySelector('span')!);
+          const label = range.getBoundingClientRect();
+          const column = button.getBoundingClientRect();
+          return label.left >= column.left && label.right <= column.right;
+        }),
+      );
+      expect(labelsFit).toBe(true);
+    }
+  });
+}
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`the actual loading state morphs and stops its spatial motion with preference ${reducedMotion}`, async ({

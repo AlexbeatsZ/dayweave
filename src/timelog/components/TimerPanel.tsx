@@ -423,12 +423,15 @@ export function TimerPanel({
                       />
                     ))}
                     <button
+                      type="button"
                       className="activity-create"
                       aria-label={`新建${natureLabels[nature]}活动`}
                       onClick={() => editActivity(undefined, nature)}
                     >
-                      <Plus size={22} strokeWidth={1.5} />
-                      <span>新建活动</span>
+                      <span className="activity-mark" aria-hidden="true">
+                        <Plus size={22} strokeWidth={1.5} />
+                      </span>
+                      <span className="activity-create-label">新建活动</span>
                     </button>
                   </div>
                 </section>

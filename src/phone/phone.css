@@ -144,25 +144,10 @@
   right: 5px;
 }
 .phone-segments {
-  display: flex;
-  padding: 5px;
-  gap: 4px;
-  background: var(--input);
-  border-radius: 14px;
   margin: 16px 0;
 }
 .phone-segments > button {
   flex: 1;
-  min-height: 38px;
-  border-radius: 10px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.phone-segments > button[aria-pressed='true'] {
-  background: var(--bg);
-  color: var(--accent);
-  box-shadow: 0 2px 5px #0000000a;
-  font-weight: 650;
 }
 .phone-week {
   margin: 0 -16px 12px;
@@ -189,11 +174,6 @@
   opacity: 0;
   width: 100%;
   cursor: pointer;
-}
-.phone-week-heading .text-button {
-  min-height: 44px;
-  padding: 8px;
-  font-size: 12px;
 }
 .phone-week-days {
   display: grid;
@@ -421,11 +401,6 @@
   font-size: 18px;
   margin: 0;
 }
-.phone-task-form input,
-.phone-task-form textarea,
-.phone-task-form select {
-  font-size: 16px;
-}
 .list-chips,
 .phone-activity-chips,
 .phone-tag-chips,
@@ -501,22 +476,6 @@
   height: 36px;
   color: var(--accent);
 }
-.phone-task-title {
-  width: 100%;
-  min-height: 62px;
-  padding: 12px 0;
-  border: 0;
-  background: transparent;
-  font-size: 21px !important;
-}
-.phone-task-notes {
-  width: 100%;
-  resize: vertical;
-  border: 0;
-  background: transparent;
-  padding: 4px 0 14px;
-  line-height: 1.6;
-}
 .date-chips {
   display: flex;
   align-items: center;
@@ -571,12 +530,6 @@
   padding: 9px 0;
   border-bottom: 1px solid var(--line);
 }
-.phone-task-form > .phone-tag-chips:not(:empty) {
-  margin-top: 14px;
-}
-.phone-task-form > .form-label {
-  margin-top: 14px;
-}
 .phone-subtasks > div {
   display: flex;
   align-items: center;
@@ -589,62 +542,6 @@
   min-height: 44px;
   border: 0;
   background: transparent;
-}
-.phone-form-options {
-  display: flex;
-  gap: 12px;
-  margin: 15px 0;
-}
-.phone-form-options label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  background: var(--input);
-  padding: 4px 8px;
-  border-radius: 10px;
-}
-.phone-form-option-name {
-  flex-shrink: 0;
-  padding-left: 2px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.phone-form-options select {
-  border: 0;
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  background: transparent;
-  font-size: 13px;
-}
-/* One sticky action row: optional delete/secondary actions, then the primary filling the rest. */
-.phone-sheet-actions {
-  position: sticky;
-  bottom: calc(-12px - var(--safe-bottom));
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-  padding: 12px 0 calc(12px + var(--safe-bottom));
-  border-top: 1px solid var(--line);
-  background: var(--bg);
-  z-index: 2;
-}
-.phone-sheet-actions .button {
-  min-height: 48px;
-  padding: 0 14px;
-  border-radius: 14px;
-  font-size: 14px;
-}
-.phone-sheet-actions .form-error {
-  flex-basis: 100%;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.phone-sheet-actions .primary {
-  flex: 1;
-  font-size: 15px;
 }
 .phone-more-grid {
   display: grid;
@@ -940,9 +837,6 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 20px;
-}
-.phone-analysis-card header h2 {
-  font-size: 14px !important;
 }
 .phone-analysis-card header > span {
   color: var(--muted);
@@ -1438,14 +1332,13 @@
   position: absolute;
   right: 12px;
   color: var(--muted);
-  font-size: 12px;
+  font: var(--md-type-body-small);
   pointer-events: none;
 }
 .task-effort-reference {
   margin: -2px 0 0;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
+  font: var(--md-type-body-small);
 }
 .task-effort-meta {
   white-space: nowrap;

@@ -109,12 +109,13 @@ test('background refresh retains cards and scroll while coalescing pending reque
     root.scrollTop = 400;
   });
   await page.clock.runFor(100);
+  // Virtualization can mount more offscreen cards after the scroll event is processed.
+  const card = page.getByRole('button', { name: /Document 35$/ });
+  await expect(card).toBeInViewport();
   const previousScroll = await page.locator('.phone-content').evaluate((root) => root.scrollTop);
-  const previousCardTop = await page
-    .locator('.usage-block')
-    .first()
-    .evaluate((card) => card.getBoundingClientRect().top);
-  await page.evaluate(async () => {
+  expect(previousScroll).toBe(400);
+  const previousCardTop = await card.evaluate((element) => element.getBoundingClientRect().top);
+  await card.evaluate(async (element) => {
     const modulePath = '/src/usage/client.ts';
     const { usageBridge, usageChanged } = await import(modulePath);
     const bridge = usageBridge();
@@ -124,7 +125,7 @@ test('background refresh retains cards and scroll while coalescing pending reque
       calls: 0,
       release: () => {},
       fail: false,
-      card: document.querySelector('.usage-block'),
+      card: element,
     };
     Object.assign(window, { __usageProbe: probe });
     const query = async (query: UsageQuery) => {
@@ -142,12 +143,12 @@ test('background refresh retains cards and scroll while coalescing pending reque
   });
   await page.clock.runFor(30000);
   const probe = () =>
-    page.evaluate(() => {
+    card.evaluate((element) => {
       const value = (window as unknown as { __usageProbe: { calls: number; card: Element } })
         .__usageProbe;
       return {
         calls: value.calls,
-        sameCard: value.card === document.querySelector('.usage-block'),
+        sameCard: value.card === element,
       };
     });
   expect(await probe()).toEqual({ calls: 1, sameCard: true });
@@ -167,12 +168,9 @@ test('background refresh retains cards and scroll while coalescing pending reque
   });
   await expect(page.getByRole('alert')).toContainText('Synthetic refresh failure');
   expect((await probe()).sameCard).toBe(true);
-  expect(
-    await page
-      .locator('.usage-block')
-      .first()
-      .evaluate((card) => card.getBoundingClientRect().top),
-  ).toBe(previousCardTop);
+  expect(await card.evaluate((element) => element.getBoundingClientRect().top)).toBe(
+    previousCardTop,
+  );
   await page.evaluate(async () => {
     const value = (window as unknown as { __usageProbe: { fail: boolean } }).__usageProbe;
     value.fail = false;

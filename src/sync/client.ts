@@ -174,7 +174,7 @@ export class SyncClient {
       revision: config.revision,
       goalSegmentBaseline: config.goalSegmentBaseline,
     };
-    config.base = reply.base;
+    config.base = migrateLegacyDocument(reply.base);
     config.revision = reply.revision;
     config.goalSegmentBaseline = true;
     config.incoming = undefined;

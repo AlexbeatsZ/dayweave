@@ -1,13 +1,34 @@
 import { CronExpressionParser } from 'cron-parser';
-import { newTask, type AppState, type RepeatRule, type Task, taskTemplateSchema } from './model.js';
+import { Temporal } from '@js-temporal/polyfill';
+import type { AppState, RepeatRule, Task } from './model.js';
 import { taskPrefix, finiteTaskDates } from './task-domain.js';
-import { businessDateKey, businessDayStart, shiftDay, zoneClock, zoneDateKey } from './timezone.js';
+import {
+  businessDateKey,
+  businessDayStart,
+  shiftDay,
+  zoneClock,
+  zoneDateKey,
+  zonedDate,
+} from './timezone.js';
 import { cronZone, validateCron } from './task-cron.js';
-import { generateRecurrences } from './event-domain.js';
-import { nextInstanceId, cronToRecurrence, recurrenceDates } from './recurrence.js';
-import { wallTime } from './timezone.js';
+import { generateRecurrences, recurrenceForTarget } from './event-domain.js';
+import {
+  newTaskOccurrence,
+  taskOccurrenceDays,
+  taskOccurrenceTemplate,
+} from './task-occurrence.js';
+import { nextInstanceId } from './recurrence.js';
 export { validateCron } from './task-cron.js';
 const triggerKey = (at: number, zone: string) => `${zoneDateKey(at, zone)}T${zoneClock(at, zone)}`;
+
+function firstBusinessDayInstant(day: string, zone: string, start: string) {
+  const boundary = Temporal.PlainDateTime.from(`${day}T${start}`);
+  const earlier = boundary.toZonedDateTime(zone, { disambiguation: 'earlier' });
+  // If the clock skips the boundary, the business day begins at the transition itself.
+  return earlier.toPlainDateTime().equals(boundary)
+    ? earlier.epochMilliseconds
+    : earlier.getTimeZoneTransition('next')!.epochMilliseconds;
+}
 
 export function configureRepeat(
   state: AppState,
@@ -27,6 +48,7 @@ export function configureRepeat(
           ),
         }
       : state;
+  const recurrence = recurrenceForTarget(state, prefix, 'task');
   validateCron(cron);
   const dateOffsets = [...new Set(offsets)].sort((a, b) => a - b);
   if (
@@ -35,28 +57,20 @@ export function configureRepeat(
     JSON.stringify(previous.dateOffsets) === JSON.stringify(dateOffsets)
   )
     return state;
-  const day = finiteTaskDates(task)[0] ?? businessDateKey();
-  const start = previous
-    ? Date.now()
-    : businessDayStart(day, state.settings.timeZone, state.settings.dayStartsAt);
+  const { timeZone: zone, dayStartsAt = '00:00' } = state.settings;
+  const day = finiteTaskDates(task)[0] ?? businessDateKey(Date.now(), zone, dayStartsAt);
+  const start =
+    previous || recurrence ? Date.now() : firstBusinessDayInstant(day, zone, dayStartsAt);
   const rule: RepeatRule = {
     prefix,
     cron,
     dateOffsets,
     template:
+      (recurrence?.enabled && !previous?.enabled
+        ? structuredClone(recurrence.taskTemplate)
+        : undefined) ??
       previous?.template ??
-      taskTemplateSchema.parse(
-        Object.fromEntries(
-          Object.keys(taskTemplateSchema.shape).map((key) => [
-            key,
-            key === 'subtasks'
-              ? task.subtasks
-                  .filter((row) => !row.deletedAt)
-                  .map((row) => ({ ...row, done: false, completedAt: null, history: [] }))
-              : task[key as keyof Task],
-          ]),
-        ),
-      ),
+      taskOccurrenceTemplate(task),
     enabled: true,
     startAt: new Date(start).toISOString(),
     generatedThrough: null,
@@ -64,21 +78,21 @@ export function configureRepeat(
     createdAt: previous?.createdAt ?? at,
     updatedAt: at,
   };
-  // The task configured by the user is already this first occurrence, if its day matches.
-  if (!previous) {
+  // Only the original configuration may designate the selected task as the first occurrence.
+  if (!previous && !recurrence) {
     const iterator = CronExpressionParser.parse(cron, {
       currentDate: new Date(start - 1),
-      tz: cronZone(state.settings.timeZone),
+      tz: cronZone(zone),
     });
     const first = iterator.next().getTime();
-    if (businessDateKey(first, state.settings.timeZone, state.settings.dayStartsAt) === day)
-      rule.occurrences[triggerKey(first, state.settings.timeZone)] = task.id;
+    if (businessDateKey(first, zone, dayStartsAt) === day)
+      rule.occurrences[triggerKey(first, zone)] = task.id;
   }
   return {
     ...state,
     repeatRules: [...state.repeatRules.filter((row) => row.prefix !== prefix), rule],
     recurrences: state.recurrences.map((row) =>
-      row.prefix === prefix ? { ...row, enabled: false, updatedAt: at } : row,
+      row === recurrence && row.enabled ? { ...row, enabled: false, updatedAt: at } : row,
     ),
   };
 }
@@ -89,45 +103,37 @@ export function generateRepeatedTasks(
   through?: string,
   at = Date.now(),
 ): AppState {
-  const zone = state.settings.timeZone,
-    start = state.settings.dayStartsAt;
+  const { timeZone: zone, dayStartsAt: start = '00:00' } = state.settings;
   const today = businessDateKey(at, zone, start);
   const target = through ?? shiftDay(today, 14);
   if (target > shiftDay(today, 366)) throw new Error('最多提前生成一年内的重复任务');
-  const end = businessDayStart(shiftDay(target, 1), zone, start) - 1;
+  const end =
+    Temporal.ZonedDateTime.from(`${shiftDay(target, 1)}T${start}[${zone}]`, {
+      disambiguation: 'later',
+    }).epochMilliseconds - 1;
   const tasks = [...state.tasks];
+  const taskDays = taskOccurrenceDays(state);
   let generated = 0;
   const rules = state.repeatRules.map((rule) => {
     if (!rule.enabled || (rule.generatedThrough && Date.parse(rule.generatedThrough) >= end))
       return rule;
-    validateCron(rule.cron);
     const from = Math.max(
       Date.parse(rule.startAt) - 1,
       rule.generatedThrough
         ? Date.parse(rule.generatedThrough)
-        : businessDayStart(today, zone, start) - 1,
+        : firstBusinessDayInstant(today, zone, start) - 1,
     );
     if (from >= end || generated >= 256) return rule;
-    const recurrence = cronToRecurrence(
-      rule.cron,
-      zoneDateKey(Date.parse(rule.startAt), zone),
-      zone,
-      start,
-    );
-    const rruleDates = recurrence
-      ? recurrenceDates(recurrence, shiftDay(target, 1))
-          .map((value) => wallTime(value.slice(0, 10), value.slice(11), zone))
-          .filter((instant) => instant > from)
-      : [];
-    let index = 0;
-    const iterator = recurrence
-      ? { next: () => ({ getTime: () => rruleDates[index++] ?? Infinity }) }
-      : CronExpressionParser.parse(rule.cron, {
-          currentDate: new Date(from),
-          tz: cronZone(zone),
-        });
+    const iterator = CronExpressionParser.parse(rule.cron, {
+      currentDate: new Date(from),
+      tz: cronZone(zone),
+    });
     const occurrences = { ...rule.occurrences };
+    const occupied = taskDays.get(rule.prefix) ?? new Set<string>();
+    taskDays.set(rule.prefix, occupied);
     let cursor = from;
+    let deferred = Infinity;
+    let emitted = false;
     while (generated < 256) {
       const instant = iterator.next().getTime();
       if (instant > end) {
@@ -136,45 +142,40 @@ export function generateRepeatedTasks(
       }
       cursor = instant;
       const trigger = triggerKey(instant, zone);
-      if (occurrences[trigger]) continue;
       const day = businessDateKey(instant, zone, start);
-      const id = nextInstanceId(rule.prefix, [
-        ...tasks.map((task) => task.id),
-        ...state.calendarEvents.map((event) => event.id),
-        ...Object.values(occurrences),
-        ...state.recurrences.flatMap((row) => Object.values(row.occurrences)),
-      ]);
-      const task = newTask(rule.template.title, {
-        ...rule.template,
-        id,
-        dates: Object.fromEntries(rule.dateOffsets.map((offset) => [shiftDay(day, offset), null])),
-        subtasks: rule.template.subtasks
-          .filter((row) => !row.deletedAt)
-          .map((row) => ({
-            ...row,
-            id: crypto.randomUUID(),
-            done: false,
-            completedAt: null,
-            deletedAt: null,
-            history: [],
-          })),
-      });
-      tasks.push(task);
-      occurrences[trigger] = id;
-      generated++;
+      if (day > target) {
+        // A DST transition can place part of the next business day before this window's end.
+        deferred = Math.min(deferred, instant);
+      } else if (!occurrences[trigger] && !occupied.has(day)) {
+        const id = nextInstanceId(rule.prefix, [
+          ...tasks.map((task) => task.id),
+          ...state.calendarEvents.map((event) => event.id),
+          ...Object.values(occurrences),
+          ...state.recurrences.flatMap((row) => Object.values(row.occurrences)),
+        ]);
+        tasks.push(newTaskOccurrence(rule.template, id, day, rule.dateOffsets));
+        occurrences[trigger] = id;
+        occupied.add(day);
+        generated++;
+        emitted = true;
+      }
+      const next = businessDayStart(shiftDay(day, 1), zone, start);
+      // A clock can cross the day boundary at a DST transition before the next scheduled day.
+      const transition = zonedDate(instant, zone).getTimeZoneTransition('next')?.epochMilliseconds;
+      const jump = Math.min(end, next - 1, transition === undefined ? Infinity : transition - 1);
+      if (jump > instant) {
+        cursor = jump;
+        iterator.reset(new Date(cursor));
+      }
     }
+    const generatedThrough = new Date(Math.min(cursor, deferred - 1)).toISOString();
+    if (!emitted && generatedThrough === rule.generatedThrough) return rule;
     return {
       ...rule,
-      ...(recurrence
-        ? { recurrence, migrationWarning: undefined }
-        : {
-            recurrence: undefined,
-            migrationWarning: '此 Cron 暂无已验证的等价 RRULE，继续保留原规则并由兼容引擎执行',
-          }),
       occurrences,
-      generatedThrough: new Date(cursor).toISOString(),
+      generatedThrough,
       updatedAt: new Date(at).toISOString(),
     };
   });
-  return generateRecurrences({ ...state, tasks, repeatRules: rules }, through, at);
+  return generateRecurrences({ ...state, tasks, repeatRules: rules }, through, at, taskDays);
 }

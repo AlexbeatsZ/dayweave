@@ -1,6 +1,22 @@
 import { CronExpressionParser } from 'cron-parser';
 
 export const cronZone = (zone: string) => (/^[+-]/.test(zone) ? `UTC${zone}` : zone);
+
+/** Old profiles and their sync baselines may contain the retired conversion cache. */
+export function stripCronConversion<T>(rule: T): T {
+  if (
+    typeof rule !== 'object' ||
+    rule === null ||
+    Array.isArray(rule) ||
+    (!Object.hasOwn(rule, 'recurrence') && !Object.hasOwn(rule, 'migrationWarning'))
+  )
+    return rule;
+  const clean = { ...rule };
+  Reflect.deleteProperty(clean, 'recurrence');
+  Reflect.deleteProperty(clean, 'migrationWarning');
+  return clean;
+}
+
 /** Deterministic five-field Cron, using cron-parser's timezone and DST implementation. */
 export function validateCron(cron: string) {
   const fields = cron.trim().split(/\s+/);

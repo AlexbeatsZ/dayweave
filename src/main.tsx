@@ -6,6 +6,9 @@ import './dayweave.css';
 import './phone/phone.css';
 import './desktop.css';
 import './material/expressive.css';
+import './material/typography.css';
+import './material/page-typography.css';
+import './material/actions.css';
 import { initializeTheme } from './theme';
 import { initializeMobile, startMobileSync } from './mobile';
 

@@ -178,15 +178,23 @@ for (const width of [390, 1440]) {
       await expect(edit.getByLabel('预计用时', { exact: true })).toHaveValue('180');
       await expect(edit.getByLabel('实际用时', { exact: true })).toHaveValue('20');
       await page.screenshot({ path: `${output}/editor-${width}.png`, fullPage: true });
-      await edit.evaluate((element) =>
-        element.scrollTo({ top: element.scrollHeight, behavior: 'instant' }),
-      );
-      await expect(edit.getByLabel('任务难度', { exact: true })).toBeInViewport();
+      const save = edit.getByRole('button', { name: '保存任务', exact: true });
+      await expect(save).toBeInViewport({ ratio: 1 });
+      const body = edit.locator('.task-composer-body');
+      const initialScrollTop = await body.evaluate((element) => element.scrollTop);
+      await body.hover({ position: { x: 8, y: 24 } });
+      await page.mouse.wheel(0, 960);
+      await expect
+        .poll(() => body.evaluate((element) => element.scrollTop))
+        .toBeGreaterThan(initialScrollTop);
+      await expect(edit.getByLabel('任务难度', { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(save).toBeInViewport({ ratio: 1 });
+      await page.mouse.move(0, 0);
       await page.screenshot({ path: `${output}/difficulty-${width}.png` });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
-      await edit.getByRole('button', { name: '保存任务', exact: true }).click();
+      await save.click();
       const saved = await page.evaluate(
         () => JSON.parse(localStorage.getItem('dayweave.v1')!).tasks[0],
       );

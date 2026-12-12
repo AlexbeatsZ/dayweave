@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { IconAction } from './IconAction';
 import type { CalendarEvent } from '../event-model';
 import { eventsOnDate } from '../event-domain';
 import {
@@ -55,7 +56,8 @@ export function Calendar({
         <div>
           {toolbarAction}
           <button
-            className="button small"
+            type="button"
+            className="m3-action"
             onClick={() => {
               const today = fromDateKey(dateKey());
               setMonth(new Date(today.getFullYear(), today.getMonth(), 1, 12));
@@ -64,12 +66,12 @@ export function Calendar({
           >
             今天
           </button>
-          <button className="icon-button" aria-label="上个月" onClick={() => moveMonth(-1)}>
-            <ChevronLeft size={18} />
-          </button>
-          <button className="icon-button" aria-label="下个月" onClick={() => moveMonth(1)}>
-            <ChevronRight size={18} />
-          </button>
+          <IconAction label="上个月" onClick={() => moveMonth(-1)}>
+            <ChevronLeft />
+          </IconAction>
+          <IconAction label="下个月" onClick={() => moveMonth(1)}>
+            <ChevronRight />
+          </IconAction>
         </div>
       </div>
       <div className="calendar-weekdays">

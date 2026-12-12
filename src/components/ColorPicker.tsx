@@ -18,11 +18,12 @@ export function ColorPicker({
             type="button"
             key={color}
             aria-label={`${label} ${color}`}
+            aria-pressed={value === color}
             className={value === color ? 'selected-color' : ''}
-            style={{ background: color }}
+            style={{ backgroundColor: color }}
             onClick={() => onChange(color)}
           >
-            {value === color && <Check size={15} />}
+            {value === color && <Check size={15} aria-hidden />}
           </button>
         ))}
       </div>

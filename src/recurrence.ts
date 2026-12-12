@@ -1,7 +1,6 @@
 import ICAL from 'ical.js';
-import { Temporal } from '@js-temporal/polyfill';
 import type { RecurrenceDefinition } from './event-model.js';
-import { shiftDay, wallTime, zoneDateKey, zoneClock } from './timezone.js';
+import { wallTime, zoneDateKey, zoneClock } from './timezone.js';
 
 const normalizeRecurrenceTime = (date: string) =>
   date.length === 19 && date.endsWith(':00') ? date.slice(0, 16) : date;
@@ -93,57 +92,6 @@ export function recurrenceDates(definition: RecurrenceDefinition, through: strin
   }
   const excluded = new Set(definition.exdate.map(normalizeRecurrenceTime));
   return [...dates].filter((date) => date.slice(0, 10) <= through && !excluded.has(date)).sort();
-}
-
-/** Convert only the Cron forms whose full calendar meaning is identical. */
-export function cronToRecurrence(
-  cron: string,
-  firstDay: string,
-  timeZone: string,
-  dayStartsAt = '00:00',
-): RecurrenceDefinition | null {
-  const [minute, hour, day, month, dow] = cron.trim().split(/\s+/);
-  if (!/^\d+$/.test(minute) || !/^\d+$/.test(hour) || Number(hour) > 23 || Number(minute) > 59)
-    return null;
-  const clock = `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
-  // A pre-boundary Cron belongs to the preceding business day.
-  if (clock < dayStartsAt) return null;
-  let rrule: string;
-  let dtstart = firstDay;
-  if (day === '*' && month === '*' && dow === '*') rrule = 'FREQ=DAILY';
-  else if (day === '*' && month === '*' && /^[0-7](,[0-7])*$/.test(dow)) {
-    const days = [
-      ...new Set(
-        dow
-          .split(',')
-          .map(Number)
-          .map((n) => n % 7),
-      ),
-    ];
-    const names = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-    for (let i = 0; i < 7; i++) {
-      const candidate = shiftDay(firstDay, i);
-      if (days.includes(Temporal.PlainDate.from(candidate).dayOfWeek % 7)) {
-        dtstart = candidate;
-        break;
-      }
-    }
-    rrule = `FREQ=WEEKLY;BYDAY=${days.map((n) => names[n]).join(',')}`;
-  } else if (/^\d+$/.test(day) && month === '*' && dow === '*') {
-    rrule = `FREQ=MONTHLY;BYMONTHDAY=${Number(day)}`;
-    let candidate = Temporal.PlainDate.from(firstDay).with({ day: 1 });
-    while (true) {
-      if (
-        Number(day) <= candidate.daysInMonth &&
-        candidate.with({ day: Number(day) }).toString() >= firstDay
-      ) {
-        dtstart = candidate.with({ day: Number(day) }).toString();
-        break;
-      }
-      candidate = candidate.add({ months: 1 });
-    }
-  } else return null;
-  return { dtstart: `${dtstart}T${clock}`, rrule, rdate: [], exdate: [], timeZone };
 }
 
 /** Include deleted rows and every ledger entry so a sequence number is never reused. */

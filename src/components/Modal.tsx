@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { IconAction } from './IconAction';
 
 /** Shared native dialog lifecycle, focus restoration and Android back priority. */
 export function Modal({
@@ -11,6 +12,7 @@ export function Modal({
   drawer = false,
   className = '',
   closeLabel,
+  closeDisabled = false,
   hideHeader = false,
 }: {
   title: string;
@@ -21,6 +23,7 @@ export function Modal({
   drawer?: boolean;
   className?: string;
   closeLabel?: string;
+  closeDisabled?: boolean;
   hideHeader?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
@@ -69,14 +72,13 @@ export function Modal({
       {!hideHeader && (
         <header className={sheet ? 'phone-sheet-header' : 'dialog-header'}>
           <h2>{title}</h2>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={closeLabel ?? (sheet ? `关闭${title}` : '关闭对话框')}
+          <IconAction
+            label={closeLabel ?? (sheet ? `关闭${title}` : '关闭对话框')}
+            disabled={closeDisabled}
             onClick={close}
           >
-            <X size={21} />
-          </button>
+            <X aria-hidden />
+          </IconAction>
         </header>
       )}
       {children}

@@ -11,15 +11,18 @@ import {
   eventTemplateSchema,
   type RecurrenceDefinition,
 } from '../src/event-model.js';
-import { recurrenceDates, cronToRecurrence } from '../src/recurrence.js';
+import { recurrenceDates } from '../src/recurrence.js';
 import {
   newEvent,
   saveEvent,
   deleteEvent,
   configureRecurrence,
+  disableRecurrence,
   generateRecurrences,
   eventBounds,
 } from '../src/event-domain.js';
+import { saveTask } from '../src/task-domain.js';
+import { configureRepeat, generateRepeatedTasks } from '../src/task-repeat.js';
 import { exportEventCalendar } from '../src/calendar-export.js';
 import { arrangementMigrationReport } from '../src/event-migration.js';
 import { toDocument, fromDocument, mergeDocuments } from '../src/sync/document.js';
@@ -27,7 +30,7 @@ import { diffState, applyDelta } from '../src/state-delta.js';
 import { FileStore } from '../electron/storage.js';
 import { StateService } from '../electron/state-service.js';
 import { CalendarFeed } from '../electron/calendar-feed.js';
-import { wallTime, zoneDateKey } from '../src/timezone.js';
+import { shiftDay, wallTime, zoneDateKey } from '../src/timezone.js';
 import { DesktopSync } from '../electron/sync.js';
 import { SyncClient, fetchEnvelope } from '../src/sync/client.js';
 
@@ -43,6 +46,40 @@ const definition = (
   rdate: [],
   exdate: [],
   ...extra,
+});
+
+test('shared recurrence writes keep each entity type’s rules and occurrence ledger with their owner', () => {
+  const state = emptyState();
+  const task = newTask('待办', { dates: { '2026-11-02': null } });
+  const event = newEvent({ id: task.id.replace(/-0$/, '-1'), title: '日程', date: '2026-11-02' });
+  state.tasks = [task];
+  state.calendarEvents = [event];
+  const rules = [definition('FREQ=DAILY;COUNT=3')];
+  const taskCron = configureRepeat(state, task, '0 6 * * *');
+  const taskRrule = configureRecurrence(taskCron, task, 'task', rules);
+  assert.equal(taskRrule.repeatRules[0].enabled, false);
+  assert.deepEqual(taskRrule.repeatRules[0].occurrences, taskCron.repeatRules[0].occurrences);
+  assert.deepEqual(deleteEvent(taskRrule, event.id, true).recurrences, taskRrule.recurrences);
+  assert.throws(() => configureRecurrence(taskRrule, event, 'event', rules), { status: 409 });
+  assert.throws(() => disableRecurrence(taskRrule, event.id, 'event'), { status: 409 });
+  assert.throws(() => configureRecurrence(taskCron, event, 'event', rules), { status: 409 });
+
+  const eventRule = configureRecurrence(state, event, 'event', rules);
+  const stoppedEvent = disableRecurrence(eventRule, event.id, 'event');
+  assert.equal(stoppedEvent.recurrences[0].enabled, false);
+  assert.deepEqual(stoppedEvent.recurrences[0].occurrences, eventRule.recurrences[0].occurrences);
+  assert.equal(disableRecurrence(stoppedEvent, event.id, 'event'), stoppedEvent);
+  assert.throws(() => configureRecurrence(stoppedEvent, task, 'task', rules), { status: 409 });
+  assert.throws(() => configureRepeat(stoppedEvent, task, '0 6 * * *'), { status: 409 });
+  assert.throws(() => disableRecurrence(stoppedEvent, task.id, 'task'), { status: 409 });
+  assert.equal(disableRecurrence(state, event.id, 'event'), state);
+
+  // Retain both ledgers when stopping an owned rule from an older profile containing the overlap.
+  const legacy = { ...eventRule, repeatRules: taskCron.repeatRules };
+  assert.deepEqual(disableRecurrence(legacy, event.id, 'event').repeatRules, taskCron.repeatRules);
+  const stoppedCron = configureRepeat(legacy, task, null);
+  assert.equal(stoppedCron.repeatRules[0].enabled, false);
+  assert.deepEqual(stoppedCron.recurrences, eventRule.recurrences);
 });
 
 test('RRULE covers intervals, teaching weeks, monthly ordinal weekdays, count, until and exceptions', () => {
@@ -192,6 +229,130 @@ test('bulk edits change only explicitly changed properties and retain original d
   );
 });
 
+test('editing Event definitions preserves independent template fields and series-scope edits', () => {
+  const base = emptyState();
+  const event = newEvent({ title: '模板标题', date: '2026-11-02', location: '模板地点' });
+  base.calendarEvents = [event];
+  const rules = [
+    definition('FREQ=DAILY;COUNT=4'),
+    definition('FREQ=DAILY;COUNT=3', '2026-11-07', {
+      eventTemplate: {
+        ...eventTemplateSchema.strip().parse(event),
+        location: '规则单独地点',
+        periods: [['13:30', '15:00']],
+      },
+    }),
+  ];
+  const initial = configureRecurrence(base, event, 'event', rules);
+  const original = initial.calendarEvents[0];
+  const singleDraft = { ...original, location: '本次地点' };
+  const newRules = [{ ...rules[0], rrule: 'FREQ=DAILY;COUNT=5' }, rules[1]];
+  const configured = configureRecurrence(initial, singleDraft, 'event', newRules);
+  const single = saveEvent(configured, singleDraft, original.updatedAt, 'single');
+  assert.equal(single.calendarEvents[0].location, '本次地点');
+  assert.equal(single.recurrences[0].eventTemplate!.location, '模板地点');
+  assert.deepEqual(single.recurrences[0].occurrences, initial.recurrences[0].occurrences);
+  const generatedSingle = generateRecurrences(single, '2026-11-07', at);
+  assert.equal(
+    generatedSingle.calendarEvents.find((row) => row.date === '2026-11-03')!.location,
+    '模板地点',
+  );
+  assert.equal(
+    generatedSingle.calendarEvents.find((row) => row.date === '2026-11-07')!.location,
+    '规则单独地点',
+  );
+
+  const revised = saveEvent(
+    configured,
+    { ...original, title: '系列新标题' },
+    original.updatedAt,
+    'future',
+  );
+  const generatedSeries = generateRecurrences(revised, '2026-11-07', at);
+  assert.ok(generatedSeries.calendarEvents.every((row) => row.title === '系列新标题'));
+  const custom = generatedSeries.calendarEvents.find((row) => row.date === '2026-11-07')!;
+  assert.equal(custom.location, '规则单独地点');
+  assert.deepEqual(custom.periods, [['13:30', '15:00']]);
+});
+
+test('reconfiguring a Task rule and switching generators retains the active template and both ledgers', () => {
+  const base = emptyState();
+  base.settings.timeZone = 'UTC';
+  const day = zoneDateKey(Date.now(), 'UTC');
+  const nextDay = shiftDay(day, 1);
+  const now = Date.parse(`${day}T01:00:00Z`);
+  const task = newTask('原始任务模板', {
+    dates: { [day]: null },
+    notes: '原始备注模板',
+    subtasks: [{ id: 'template-child', title: '模板子任务', done: false }],
+  });
+  base.tasks = [task];
+  const definition1 = definition('FREQ=DAILY;COUNT=3', day, { timeZone: 'UTC' });
+  const cron = configureRepeat(base, task, '0 0 * * *');
+  let state = configureRecurrence(cron, task, 'task', [definition1]);
+  const targetEdit = saveTask(state, {
+    kind: 'edit',
+    id: task.id,
+    patch: {
+      title: '本次标题',
+      subtasks: [{ id: 'draft-child', title: '本次子任务', done: true }],
+    },
+  });
+  const target = targetEdit.tasks[0];
+  state = configureRecurrence(targetEdit, target, 'task', [definition1], true, [0, 2]);
+  assert.equal(state.recurrences[0].taskTemplate!.title, task.title);
+  assert.deepEqual(state.recurrences[0].taskTemplate!.subtasks, task.subtasks);
+  const generated = generateRepeatedTasks(state, nextDay, now);
+  const generatedTask = generated.tasks.find((row) => row.id !== task.id)!;
+  assert.equal(generatedTask.title, task.title);
+  assert.equal(generatedTask.subtasks[0].title, '模板子任务');
+  assert.deepEqual(generatedTask.dates, { [nextDay]: null, [shiftDay(nextDay, 2)]: null });
+
+  const edited = saveTask(generated, {
+    kind: 'edit',
+    id: task.id,
+    patch: { notes: '已确认的系列备注' },
+    scope: { kind: 'all', confirmed: true },
+  });
+  edited.repeatRules[0].template.title = '停用的旧 Cron 模板';
+  const switched = configureRepeat(edited, edited.tasks[0], '0 0 * * *');
+  assert.equal(switched.recurrences[0].enabled, false);
+  assert.deepEqual(switched.recurrences[0].occurrences, edited.recurrences[0].occurrences);
+  assert.deepEqual(switched.repeatRules[0].occurrences, edited.repeatRules[0].occurrences);
+  assert.deepEqual(switched.repeatRules[0].template, edited.recurrences[0].taskTemplate);
+  assert.notEqual(
+    switched.repeatRules[0].template.subtasks,
+    edited.recurrences[0].taskTemplate!.subtasks,
+  );
+  const cronDay = shiftDay(day, 2);
+  const cronOutput = generateRepeatedTasks(switched, cronDay, Date.parse(`${cronDay}T01:00:00Z`));
+  const nextCronTask = cronOutput.tasks.at(-1)!;
+  assert.deepEqual(nextCronTask.dates, { [cronDay]: null });
+  assert.equal(nextCronTask.title, task.title);
+  assert.equal(nextCronTask.notes, '已确认的系列备注');
+  assert.equal(nextCronTask.subtasks[0].title, '模板子任务');
+
+  cronOutput.recurrences[0].taskTemplate!.title = '停用的旧 RRULE 模板';
+  const rruleDay = shiftDay(day, 3);
+  const resumed = configureRecurrence(cronOutput, cronOutput.tasks[0], 'task', [
+    { ...definition1, rrule: 'FREQ=DAILY;COUNT=4', exdate: [cronDay] },
+  ]);
+  assert.deepEqual(resumed.repeatRules[0].occurrences, cronOutput.repeatRules[0].occurrences);
+  assert.deepEqual(resumed.recurrences[0].occurrences, cronOutput.recurrences[0].occurrences);
+  assert.deepEqual(resumed.recurrences[0].taskTemplate, resumed.repeatRules[0].template);
+  assert.notEqual(
+    resumed.recurrences[0].taskTemplate!.subtasks,
+    resumed.repeatRules[0].template.subtasks,
+  );
+  const rruleOutput = generateRepeatedTasks(resumed, rruleDay, now);
+  const nextRruleTask = rruleOutput.tasks.at(-1)!;
+  assert.notEqual(nextRruleTask.id, nextCronTask.id);
+  assert.deepEqual(nextRruleTask.dates, { [rruleDay]: null });
+  assert.equal(nextRruleTask.title, task.title);
+  assert.equal(nextRruleTask.notes, '已确认的系列备注');
+  assert.equal(nextRruleTask.subtasks[0].title, '模板子任务');
+});
+
 test('task RRULE preserves multi-date offsets, priorities and completed rows', () => {
   let state = emptyState();
   const task = newTask('实验报告', {
@@ -228,6 +389,143 @@ test('timed Task RRULE uses the business day and includes the next civil day bef
   state = generateRecurrences(state, '2026-11-02', at);
   assert.equal(state.tasks.length, 2);
   assert.deepEqual(Object.keys(state.tasks[1].dates), ['2026-11-02']);
+});
+
+test('task generation allows one original occurrence per business day across Cron and RRULE', () => {
+  let state = emptyState();
+  state.settings = { ...state.settings, timeZone: 'Asia/Shanghai', dayStartsAt: '04:00' };
+  const day = '2026-11-05';
+  const nextDay = shiftDay(day, 1);
+  const task = newTask('每天一次', { dates: { [day]: null } });
+  state.tasks = [task];
+  state = configureRepeat(state, task, '0 2,6 * * *');
+  state = generateRepeatedTasks(state, day, at);
+  assert.deepEqual(Object.keys(state.repeatRules[0].occurrences), [`${day}T06:00`]);
+  assert.equal(state.tasks.length, 1);
+
+  const cronLedger = structuredClone(state.repeatRules[0].occurrences);
+  state.tasks[0] = { ...state.tasks[0], dates: { [nextDay]: null } };
+  state = configureRecurrence(
+    state,
+    state.tasks[0],
+    'task',
+    [
+      definition('FREQ=DAILY;COUNT=2', `${nextDay}T14:00`),
+      definition('FREQ=DAILY;COUNT=2', `${nextDay}T02:00`),
+    ],
+    true,
+    [0, 2],
+  );
+  state.tasks[0].deletedAt = new Date(at).toISOString();
+  const moved = structuredClone(state.tasks[0]);
+  state = generateRepeatedTasks(state, nextDay, at);
+  assert.deepEqual(state.tasks[0], moved);
+  assert.equal(state.tasks.length, 2);
+  assert.deepEqual(state.repeatRules[0].occurrences, cronLedger);
+  const rruleLedger = structuredClone(state.recurrences[0].occurrences);
+  assert.deepEqual(Object.values(rruleLedger), [state.tasks[1].id]);
+  assert.deepEqual(state.tasks[1].dates, { [nextDay]: null, [shiftDay(nextDay, 2)]: null });
+  assert.deepEqual(
+    generateRepeatedTasks(stateSchema.parse(state), nextDay, at),
+    stateSchema.parse(state),
+  );
+
+  // Switching back to Cron keeps occupying the original day even if only the RRULE ledger remains.
+  state.tasks.splice(1, 1);
+  const switched = configureRepeat(state, moved, '0 2,6 * * *');
+  switched.repeatRules[0].startAt = new Date(at).toISOString();
+  const lastDay = shiftDay(nextDay, 1);
+  const finished = generateRepeatedTasks(switched, lastDay, at);
+  assert.deepEqual(finished.recurrences[0].occurrences, rruleLedger);
+  assert.deepEqual(
+    finished.tasks.map((row) => row.dates),
+    [moved.dates, { [lastDay]: null }],
+  );
+  assert.ok(Object.values(finished.repeatRules[0].occurrences).includes(finished.tasks[1].id));
+  assert.notEqual(finished.tasks[1].id, Object.values(rruleLedger)[0]);
+});
+
+test('a dense Cron advances by business day across DST, preserving the first trigger on each day', () => {
+  const state = emptyState();
+  state.settings = { ...state.settings, timeZone: 'America/New_York', dayStartsAt: '04:00' };
+  const day = '2026-10-31';
+  const task = newTask('工作跨越夏令时', { dates: { [day]: null } });
+  state.tasks = [task];
+  const cron = configureRepeat(state, task, '* * * * *', [0, 1]);
+  const now = Date.parse('2026-10-31T10:00:00Z');
+  const result = generateRepeatedTasks(cron, '2026-11-02', now);
+  assert.deepEqual(Object.keys(result.repeatRules[0].occurrences), [
+    '2026-10-31T04:00',
+    '2026-11-01T04:00',
+    '2026-11-02T04:00',
+  ]);
+  assert.equal(result.repeatRules[0].generatedThrough, '2026-11-03T08:59:59.999Z');
+  assert.deepEqual(
+    result.tasks.slice(1).map((row) => row.dates),
+    [
+      { '2026-11-01': null, '2026-11-02': null },
+      { '2026-11-02': null, '2026-11-03': null },
+    ],
+  );
+  assert.deepEqual(generateRepeatedTasks(result, '2026-11-02', now), result);
+});
+
+for (const { boundary, expression, date, instant } of [
+  {
+    boundary: '01:30',
+    expression: '45 1 * * *',
+    date: '2026-10-31',
+    instant: '2026-11-01T05:45:00Z',
+  },
+  {
+    boundary: '02:30',
+    expression: '15 3 * * *',
+    date: '2026-03-07',
+    instant: '2026-03-08T07:15:00Z',
+  },
+]) {
+  test(`a ${boundary} business boundary preserves the next trigger when expanding the window in stages`, () => {
+    const state = emptyState();
+    state.settings = { ...state.settings, timeZone: 'America/New_York', dayStartsAt: boundary };
+    const task = newTask('跨夏令时边界', { dates: { [date]: null } });
+    state.tasks = [task];
+    const configured = configureRepeat(state, task, expression);
+    const now = Date.parse(`${date}T12:00:00Z`);
+    const next = shiftDay(date, 1);
+    const first = generateRepeatedTasks(configured, date, now);
+    assert.equal(first.tasks.length, 1);
+    assert.equal(
+      first.repeatRules[0].generatedThrough,
+      new Date(Date.parse(instant) - 1).toISOString(),
+    );
+    assert.deepEqual(generateRepeatedTasks(first, date, now + 1000), first);
+    const extended = generateRepeatedTasks(first, next, now);
+    const onePass = generateRepeatedTasks(configured, next, now);
+    assert.equal(extended.tasks.length, 2);
+    assert.deepEqual(extended.tasks[1].dates, { [next]: null });
+    assert.equal(extended.tasks[1].id, onePass.tasks[1].id);
+    assert.deepEqual(extended.repeatRules, onePass.repeatRules);
+  });
+}
+
+test('Cron includes the first business-day triggers when spring forward skips the boundary', () => {
+  const state = emptyState();
+  state.settings = { ...state.settings, timeZone: 'America/New_York', dayStartsAt: '02:30' };
+  const date = '2026-03-08';
+  const now = Date.parse(`${date}T07:25:00Z`);
+  const occurrence = `${date}T03:15`;
+  const expression = '15 3 * * *';
+  const earlier = newTask('已有重复规则', { dates: { '2026-03-07': null } });
+  const existing = configureRepeat({ ...state, tasks: [earlier] }, earlier, expression);
+  const generated = generateRepeatedTasks(existing, date, now);
+  assert.equal(generated.tasks.length, 2);
+  assert.equal(generated.repeatRules[0].occurrences[occurrence], generated.tasks[1].id);
+  assert.deepEqual(generated.tasks[1].dates, { [date]: null });
+
+  const selected = newTask('首次设置重复规则', { dates: { [date]: null } });
+  const configured = configureRepeat({ ...state, tasks: [selected] }, selected, expression);
+  assert.equal(configured.repeatRules[0].occurrences[occurrence], selected.id);
+  assert.equal(generateRepeatedTasks(configured, date, now).tasks.length, 1);
 });
 
 test('legacy course migration is deterministic, idempotent and preserves ordinary event tags', () => {
@@ -342,19 +640,6 @@ test('calendar exports use one stable UID, full period envelope and cancellation
     exportEventCalendar([{ ...event, deletedAt: new Date(at).toISOString() }]),
     /STATUS:CANCELLED/,
   );
-});
-
-test('Cron conversion is explicit and keeps unsupported Cron semantics available', () => {
-  assert.equal(
-    cronToRecurrence('0 4 * * 1,4', '2026-11-02', 'Asia/Shanghai')!.rrule,
-    'FREQ=WEEKLY;BYDAY=MO,TH',
-  );
-  assert.equal(
-    cronToRecurrence('0 4 31 * *', '2026-11-02', 'Asia/Shanghai')!.dtstart,
-    '2026-12-31T04:00',
-  );
-  assert.equal(cronToRecurrence('*/15 * * * *', '2026-11-02', 'Asia/Shanghai'), null);
-  assert.equal(cronToRecurrence('0 2 * * *', '2026-11-02', 'Asia/Shanghai', '04:00'), null);
 });
 
 test('calendar feed is revocable, Event-only and preserves original pre-migration bytes', async () => {

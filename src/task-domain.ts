@@ -1,4 +1,4 @@
-import type { Task } from './model.js';
+import type { AppState, Task } from './model.js';
 import { businessDateKey } from './timezone.js';
 
 export const slotIds = (value: Task['dates'][string] | undefined): string[] =>
@@ -12,6 +12,170 @@ export const finiteTaskDates = (task: Pick<Task, 'dates'>) =>
   Object.keys(task.dates)
     .filter((key) => key !== '∞')
     .sort();
+
+export const seriesFields = [
+  'title',
+  'notes',
+  'estimatedMinutes',
+  'difficulty',
+  'listId',
+  'tags',
+] as const;
+type SeriesField = (typeof seriesFields)[number];
+type Subtask = Task['subtasks'][number];
+export type TaskSavePatch = Partial<
+  Pick<Task, SeriesField | 'actualMinutes' | 'dates' | 'pinned' | 'order'>
+> & {
+  subtasks?: Array<Pick<Subtask, 'id' | 'title' | 'done'> & Partial<Pick<Subtask, 'deletedAt'>>>;
+};
+export type TaskSaveCommand =
+  | { kind: 'create'; task: Task }
+  | {
+      kind: 'edit';
+      id: string;
+      patch: TaskSavePatch;
+      expectedTask?: Task;
+      scope?: { kind: 'all'; confirmed: boolean };
+    };
+
+class TaskSaveError extends Error {
+  constructor(
+    readonly status: 400 | 404 | 409,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function assertTaskReferences(state: AppState, task: Pick<Task, 'listId' | 'dates'>) {
+  if (!state.lists.some((list) => list.id === task.listId))
+    throw new TaskSaveError(400, '清单已变化，请重新选择。');
+  const slots = new Map(
+    state.planGroups.filter((group) => !group.deletedAt).map((group) => [group.id, group.date]),
+  );
+  for (const [day, value] of Object.entries(task.dates))
+    for (const id of slotIds(value))
+      if (slots.get(id) !== day) throw new TaskSaveError(400, '时段已变化，请重新选择。');
+}
+
+function planTaskSeries(state: AppState, target: Task, patch: TaskSavePatch) {
+  const differs = (row: Pick<Task, SeriesField>, key: SeriesField) =>
+    JSON.stringify(row[key] ?? null) !== JSON.stringify(patch[key] ?? null);
+  const fields = seriesFields.filter((key) => Object.hasOwn(patch, key) && differs(target, key));
+  if (!fields.length) return;
+
+  const prefix = taskPrefix(target.id);
+  const matches = (row: Pick<Task, SeriesField>) => fields.some((key) => differs(row, key));
+  const instances = new Set(
+    state.tasks.filter(
+      (row) => row !== target && !row.deletedAt && taskPrefix(row.id) === prefix && matches(row),
+    ),
+  );
+  const repeatRules = new Set(
+    state.repeatRules.filter((row) => row.prefix === prefix && matches(row.template)),
+  );
+  const recurrences = new Set(
+    state.recurrences.filter(
+      (row) =>
+        row.prefix === prefix &&
+        row.target === 'task' &&
+        row.taskTemplate &&
+        matches(row.taskTemplate),
+    ),
+  );
+  return { fields, instances, repeatRules, recurrences };
+}
+
+/** Describe the series portion of an edit against the supplied snapshot. */
+export function previewTaskSeries(state: AppState, id: string, patch: TaskSavePatch) {
+  const target = state.tasks.find((row) => row.id === id && !row.deletedAt);
+  const series = target && planTaskSeries(state, target, patch);
+  const oldValues = (row: Pick<Task, SeriesField>) => series?.fields.map((key) => row[key] ?? null);
+  const affected = series
+    ? [
+        [...series.instances]
+          .sort((a, b) => a.id.localeCompare(b.id))
+          .map((row) => [row.id, oldValues(row)]),
+        [...series.repeatRules].map((row) => [row.prefix, oldValues(row.template)]),
+        [...series.recurrences].map((row) => [row.prefix, oldValues(row.taskTemplate!)]),
+      ]
+    : [];
+  return {
+    fields: series?.fields ?? [],
+    additionalInstanceCount: series?.instances.size ?? 0,
+    templateCount: series ? series.repeatRules.size + series.recurrences.size : 0,
+    affectedFingerprint: JSON.stringify(affected),
+  };
+}
+
+/** Apply one create or edit inside the existing store or StateService write. */
+export function saveTask(state: AppState, command: TaskSaveCommand): AppState {
+  if (command.kind === 'create') {
+    const { task } = command;
+    if (
+      state.tasks.some((row) => row.id === task.id) ||
+      state.calendarEvents.some((row) => row.id === task.id)
+    )
+      throw new TaskSaveError(
+        409,
+        'Task ID already exists; read the existing task before deciding',
+      );
+    assertTaskReferences(state, task);
+    return { ...state, tasks: [...state.tasks, task] };
+  }
+  const { id, expectedTask, scope } = command;
+  if (scope && !scope.confirmed) throw new TaskSaveError(400, '请确认批量修改关联实例。');
+  const previous = state.tasks.find((task) => task.id === id);
+  if (
+    expectedTask &&
+    (!previous || previous.deletedAt || JSON.stringify(previous) !== JSON.stringify(expectedTask))
+  )
+    throw new TaskSaveError(409, '任务已在其他位置修改，请重新打开后编辑。');
+  if (!previous) throw new TaskSaveError(404, 'Task not found');
+  if (previous.deletedAt) throw new TaskSaveError(409, 'Restore task before editing');
+
+  const { subtasks, ...fields } = command.patch;
+  const at = new Date().toISOString();
+  const next: Task = { ...previous, ...fields, updatedAt: at };
+  if (subtasks !== undefined) {
+    const saved = new Map(previous.subtasks.map((row) => [row.id, row]));
+    next.subtasks = subtasks.map(({ id, title, done, deletedAt }) => {
+      const old = saved.get(id);
+      return {
+        id,
+        title,
+        done,
+        deletedAt: deletedAt === undefined ? (old?.deletedAt ?? null) : deletedAt,
+        completedAt: old?.completedAt ?? null,
+        history: old?.history ?? [],
+      };
+    });
+  }
+  assertTaskReferences(state, next);
+
+  const series = scope && planTaskSeries(state, previous, fields);
+  const seriesPatch = series && Object.fromEntries(series.fields.map((key) => [key, next[key]]));
+  return {
+    ...state,
+    tasks: state.tasks.map((row) => {
+      if (row.id === id) return next;
+      return series?.instances.has(row) ? { ...row, ...seriesPatch, updatedAt: at } : row;
+    }),
+    ...(series && {
+      recurrences: state.recurrences.map((row) =>
+        row.taskTemplate && series.recurrences.has(row)
+          ? { ...row, taskTemplate: { ...row.taskTemplate, ...seriesPatch }, updatedAt: at }
+          : row,
+      ),
+      repeatRules: state.repeatRules.map((row) =>
+        series.repeatRules.has(row)
+          ? { ...row, template: { ...row.template, ...seriesPatch }, updatedAt: at }
+          : row,
+      ),
+    }),
+  };
+}
+
 export const activeTask = (task: Task, today: string) =>
   !task.deletedAt &&
   !taskCompleted(task) &&

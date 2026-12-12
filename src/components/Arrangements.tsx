@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { Calendar } from './Calendar';
 import { EventComposer } from './EventComposer';
+import { IconAction } from './IconAction';
 import { Modal } from './Modal';
 import { TaskCheck } from './TaskCheck';
 import { CourseImportDialog, useCourseImport } from './CourseImport';
@@ -387,25 +388,18 @@ export function Arrangements({
             <div>
               {switchMode}
               <button
-                className="button small"
+                type="button"
+                className="m3-action"
                 onClick={() => onDate(zoneDateKey(Date.now(), zone))}
               >
                 本周
               </button>
-              <button
-                className="icon-button"
-                aria-label="上一周"
-                onClick={() => onDate(shiftDay(date, -7))}
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label="下一周"
-                onClick={() => onDate(shiftDay(date, 7))}
-              >
-                <ChevronRight size={18} />
-              </button>
+              <IconAction label="上一周" onClick={() => onDate(shiftDay(date, -7))}>
+                <ChevronLeft />
+              </IconAction>
+              <IconAction label="下一周" onClick={() => onDate(shiftDay(date, 7))}>
+                <ChevronRight />
+              </IconAction>
             </div>
           </div>
           <div className="arrangement-week-scroll" data-no-swipe>

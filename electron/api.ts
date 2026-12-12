@@ -33,6 +33,8 @@ import {
   subtaskInputSchema,
   taskInputSchema,
   taskPatchSchema,
+  taskPatchScopeSchema,
+  generationWindowInputSchema,
   listInputSchema,
   planGroupInputSchema,
   planGroupPatchSchema,
@@ -44,7 +46,7 @@ import { configureRepeat } from '../src/task-repeat.js';
 import { StateConflict } from '../src/state-delta.js';
 import { activeActivity } from '../src/timelog/domain.js';
 import { TimeOverlap } from '../src/timelog/occupancy.js';
-import { slotIds } from '../src/task-domain.js';
+import { saveTask, slotIds } from '../src/task-domain.js';
 import { StateService, type StateSnapshot } from './state-service.js';
 import type { SyncBridge } from '../src/sync/types.js';
 import type { DesktopUsage } from './usage.js';
@@ -66,15 +68,6 @@ export type ApiOptions = {
     shutdown(): void;
   };
 };
-/** A task may name only a live section of its own day. */
-function planGroupFits(state: AppState, task: Task) {
-  for (const [date, value] of Object.entries(task.dates))
-    for (const id of slotIds(value)) {
-      if (!id) continue;
-      if (!state.planGroups.some((row) => row.id === id && row.date === date && !row.deletedAt))
-        fail(400, 'Plan group must be live and belong to this business date');
-    }
-}
 function completionGroup(state: AppState, task: Task, id?: string | null) {
   if (
     id &&
@@ -276,10 +269,7 @@ export async function startApi(
           return send(await sync!.setEndpoint(input.endpoint), await service.snapshot());
         }
         if (route === '/sync/ensure-tasks' && method === 'POST' && sync!.ensureTasks) {
-          const input = z
-            .object({ through: dateSchema })
-            .strict()
-            .parse(await body(request));
+          const input = generationWindowInputSchema.parse(await body(request));
           return send(await sync!.ensureTasks(input.through), await service.snapshot());
         }
         if (route === '/sync/invite' && method === 'POST' && sync!.invite)
@@ -357,27 +347,14 @@ export async function startApi(
       }
       if (route === '/tasks' && method === 'POST') {
         const input = taskInputSchema.parse(await body(request));
-        let id = '';
-        snapshot = await mutate((s) => {
-          if (
-            input.id !== undefined &&
-            [...s.tasks, ...s.calendarEvents].some((task) => task.id === input.id)
-          )
-            fail(409, 'Task ID already exists; read the existing task before deciding');
-          const task = newTask(input.title, input);
-          planGroupFits(s, task);
-          id = task.id;
-          return { ...s, tasks: [...s.tasks, task] };
-        });
-        return send(taskAt(snapshot.state, id), snapshot);
+        const task = newTask(input.title, input);
+        snapshot = await mutate((state) => saveTask(state, { kind: 'create', task }));
+        return send(taskAt(snapshot.state, task.id), snapshot);
       }
       if (route === '/repeat-rules' && method === 'GET')
         return send(snapshot.state.repeatRules, snapshot);
       if (route === '/repeat-rules/generate' && method === 'POST') {
-        const input = z
-          .object({ through: dateSchema })
-          .strict()
-          .parse(await body(request));
+        const input = generationWindowInputSchema.parse(await body(request));
         const sync = getSync?.();
         if (!sync?.ensureTasks) fail(503, '同步中心尚未连接');
         const status = await sync!.ensureTasks!(input.through);
@@ -388,8 +365,6 @@ export async function startApi(
       if (repeatMatch && ['PUT', 'DELETE'].includes(method)) {
         const id = decodeURIComponent(repeatMatch[1]);
         const input = method === 'PUT' ? repeatInputSchema.parse(await body(request)) : null;
-        const sync = await getSync?.()?.status();
-        if (!sync?.connected) fail(503, '重复任务需要连接同步中心');
         snapshot = await mutate((state) => {
           const task = taskAt(state, id);
           if (task.deletedAt) fail(409, 'Restore task before editing');
@@ -457,27 +432,18 @@ export async function startApi(
           action = taskMatch[2];
         if (method === 'GET' && !action) return send(taskAt(snapshot.state, id), snapshot);
         if (method === 'PATCH' && !action) {
-          const input = taskPatchSchema.parse(await body(request));
-          snapshot = await mutate((s) => {
-            const task = taskAt(s, id);
-            if (task.deletedAt) fail(409, 'Restore task before editing');
-            const { subtasks, ...fields } = input;
-            const next: Task = {
-              ...task,
-              ...fields,
-              subtasks: subtasks
-                ? subtasks.map((row) =>
-                    subtaskSchema.parse({
-                      ...task.subtasks.find((old) => old.id === row.id),
-                      ...row,
-                    }),
-                  )
-                : task.subtasks,
-              updatedAt: now(),
-            };
-            planGroupFits(s, next);
-            return { ...s, tasks: s.tasks.map((t) => (t.id === id ? next : t)) };
-          });
+          const scope = taskPatchScopeSchema.parse(url.searchParams.get('scope') ?? undefined);
+          const patch = taskPatchSchema.parse(await body(request));
+          snapshot = await mutate((state) =>
+            saveTask(state, {
+              kind: 'edit',
+              id,
+              patch,
+              ...(scope === 'all'
+                ? { scope: { kind: scope, confirmed: url.searchParams.get('confirm') === 'true' } }
+                : {}),
+            }),
+          );
           return send(taskAt(snapshot.state, id), snapshot);
         }
         if ((method === 'DELETE' && !action) || (method === 'POST' && action)) {

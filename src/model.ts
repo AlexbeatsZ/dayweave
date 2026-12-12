@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { validatePlanGroup, validatePlanGroupClocks } from './plan-groups.js';
 import { mergeTaskEntity } from './task-merge.js';
 import { migrateTaskState } from './task-migration.js';
-import { validateCron } from './task-cron.js';
+import { stripCronConversion, validateCron } from './task-cron.js';
+import { taskRepeatMode } from './task-occurrence.js';
 import {
   calendarEventSchema,
   eventTemplateSchema,
@@ -125,6 +126,7 @@ export const datesSchema = z
       .nullable(),
   )
   .refine((dates) => !('∞' in dates) || dates['∞'] === null, '∞ 不能设置时段');
+export const maxSubtasks = 200;
 export const taskSchema = z
   .object({
     id: idSchema,
@@ -138,7 +140,7 @@ export const taskSchema = z
     listId: idSchema,
     dates: datesSchema,
     tags: z.array(z.string().trim().min(1).max(40)).max(30),
-    subtasks: z.array(subtaskSchema).max(200),
+    subtasks: z.array(subtaskSchema).max(maxSubtasks),
     pinned: z.boolean(),
     order: z.number().finite(),
     createdAt: instant,
@@ -176,8 +178,6 @@ export const repeatRuleSchema = z
           return false;
         }
       }, 'Cron 无效，请使用五字段表达式'),
-    recurrence: recurrenceDefinitionSchema.optional(),
-    migrationWarning: z.string().max(500).optional(),
     dateOffsets: z.array(z.number().int().min(0).max(365)).min(1).max(366),
     template: taskTemplateSchema,
     startAt: instant,
@@ -366,32 +366,64 @@ export const stateFields = z
     }
   });
 
+function migrateState(input: unknown) {
+  const state = migrateCalendarFeed(migrateTaskState(input));
+  if (
+    !state ||
+    typeof state !== 'object' ||
+    !('repeatRules' in state) ||
+    !Array.isArray(state.repeatRules)
+  )
+    return state;
+  const repeatRules = state.repeatRules.map(stripCronConversion);
+  return { ...state, repeatRules };
+}
+
 /** Invalid/deleted cross-day slots lose only the reference, never the date. */
-export const stateSchema = z
-  .preprocess((input) => migrateCalendarFeed(migrateTaskState(input)), stateFields)
-  .transform((state) => {
-    const groups = new Map(
-      state.planGroups.filter((row) => !row.deletedAt).map((row) => [row.id, row]),
-    );
-    return migrateArrangements({
-      ...state,
-      timelog: retireUnusedActivityPresets(
-        state.timelog,
-        state.lists.flatMap((list) => (list.activityId ? [list.activityId] : [])),
-      ),
-      tasks: state.tasks.map((task) =>
-        normalizeTask({
-          ...task,
-          dates: Object.fromEntries(
-            Object.entries(task.dates).map(([day, group]) => [
-              day,
-              slotValue(slotIds(group).filter((id) => groups.get(id)?.date === day)),
-            ]),
-          ),
-        }),
-      ),
-    });
+export const stateSchema = z.preprocess(migrateState, stateFields).transform((state) => {
+  const groups = new Map(
+    state.planGroups.filter((row) => !row.deletedAt).map((row) => [row.id, row]),
+  );
+  // Older clients could enable both rules independently. Recover one active mode and both ledgers.
+  const activeCron = new Map(
+    state.repeatRules.filter((rule) => rule.enabled).map((rule) => [rule.prefix, rule]),
+  );
+  const activeRrule = new Map(
+    state.recurrences
+      .filter((rule) => rule.target === 'task' && rule.enabled)
+      .map((rule) => [rule.prefix, rule]),
+  );
+  return migrateArrangements({
+    ...state,
+    repeatRules: state.repeatRules.map((rule) =>
+      rule.enabled && taskRepeatMode(rule, activeRrule.get(rule.prefix)) === 'rrule'
+        ? { ...rule, enabled: false }
+        : rule,
+    ),
+    recurrences: state.recurrences.map((rule) =>
+      rule.target === 'task' &&
+      rule.enabled &&
+      taskRepeatMode(activeCron.get(rule.prefix), rule) === 'cron'
+        ? { ...rule, enabled: false }
+        : rule,
+    ),
+    timelog: retireUnusedActivityPresets(
+      state.timelog,
+      state.lists.flatMap((list) => (list.activityId ? [list.activityId] : [])),
+    ),
+    tasks: state.tasks.map((task) =>
+      normalizeTask({
+        ...task,
+        dates: Object.fromEntries(
+          Object.entries(task.dates).map(([day, group]) => [
+            day,
+            slotValue(slotIds(group).filter((id) => groups.get(id)?.date === day)),
+          ]),
+        ),
+      }),
+    ),
   });
+});
 export type RepeatRule = z.infer<typeof repeatRuleSchema>;
 export type AppState = z.infer<typeof stateSchema>;
 export type Task = z.infer<typeof taskSchema>;

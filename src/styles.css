@@ -1167,9 +1167,6 @@ dialog::backdrop {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
-.task-calendar-month .icon-button {
-  width: 32px;
-}
 .task-calendar-weekdays,
 .task-calendar-days {
   display: grid;
@@ -1214,7 +1211,6 @@ dialog::backdrop {
   outline-offset: 2px;
 }
 .task-calendar-done {
-  display: block;
   width: 100%;
   margin-top: 16px;
 }
@@ -1228,31 +1224,10 @@ dialog::backdrop {
   flex: 0 0 100px;
   font-size: 13px;
 }
-.task-date-line select {
-  min-width: 0;
-  flex: 1;
-  min-height: 44px;
-}
-.task-repeat-options {
-  display: grid;
-  gap: 10px;
-}
 .task-history-note {
   display: block;
   color: var(--muted);
   margin: 6px 0;
-}
-
-.task-date-line select {
-  background: var(--input);
-  color: var(--text);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px;
-  font: inherit;
-}
-.task-date-line > .icon-button:last-child {
-  margin-left: auto;
 }
 
 .task-slot-choices {

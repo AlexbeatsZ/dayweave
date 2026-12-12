@@ -1,3 +1,17 @@
+## 任务系列修改与重复规则（OpenAPI 2.14.0）
+
+`PATCH /tasks/{id}` 的 `scope` 默认 `single`。`scope=all&confirm=true` 使用同一个领域事务更新目标实例、同前缀的未删除实例和该系列已有的 RRULE/Cron 模板。只有请求中明确提供且相对目标原值变化的 `title`、`notes`、`estimatedMinutes`、`difficulty`、`listId`、`tags` 才传播。旧任务缺省的 `estimatedMinutes` 与 `null` 视为同值。日期、实际用时、子任务、置顶和手动顺序仍仅作用于目标实例。完成事实按原有子任务联动规则记录，生成规则与已分配实例的身份照常保留。
+
+范围为 `all` 时缺少 `confirm=true` 返回 400。建议带上操作前读取的最新 ETag，过期 `If-Match` 返回 409。确认只表明调用者有意修改系列，版本并发由 `If-Match` 校验。整个写入沿原持久化事务提交，成功仍返回目标实例和当前的 ETag。
+
+调用系列修改前先读取目标服务的 `/openapi.json`，确认 `PATCH /tasks/{id}` 的 `scope` 枚举含 `all` 且声明了 `confirm`。旧服务可能忽略查询参数并执行单次修改。通用 CLI 使用现有 `--body-file` 和 `--if-match`，示例见 [API 使用说明](../api/README.md#任务系列修改)。
+
+待办正式支持日历规则（RRULE）和五字段 Cron。日历规则使用 `PUT/DELETE /tasks/{id}/recurrence` 与 `GET /recurrences`，Cron 使用 `PUT/DELETE /tasks/{id}/repeat` 与 `GET /repeat-rules`。两种规则都可在本机离线创建、编辑或停用，配置、模板和台账通过业务协议 4 同步。同字段以中心最后收到并接受的写入为准。同一系列最多启用一种生成器。切换时继承前一个启用模板，停用前一个生成器，保留两套发生台账。
+
+任务和日程可有前缀相同、序号不同的实例。重复规则归属于原实体类型。覆盖或停止另一类型的日历规则返回 409，任务 Cron 与日程日历规则的配置冲突也返回 409。`GET /arrangements/migration` 报告旧课程的迁移计数与待核对待办。
+
+只有同步中心生成实例。`POST /repeat-rules/generate` 接收 `{"through":"YYYY-MM-DD"}`，为两种待办规则与日程扩展窗口。显式生成时未连接中心返回 503。`POST /sync/ensure-tasks` 使用同一扩展动作，返回同步状态。每个待办系列同一原始业务日最多自动生成一条，改期或删除的实例继续占用原业务日。配置变更保留已有模板，多日期偏移写在同一个生成实例上。详见 [安排设计](arrangements.md#身份发生台账与中心)。
+
 ## 2026-12-09 OpenAPI 2.13.0：多时段与完成归属
 
 Task POST/PATCH/GET中的dates每天值支持单个时段ID、ID数组、null，∞仍只能null。PlanGroup POST/PATCH/GET新增可选from，until为结束时刻；省略from保持旧值，显式null清空。范围验证与UI使用同一业务日/Temporal实现。GET /plan-groups/presets提供与UI相同的上午/下午/晚上预设；POST /plan-groups可直接使用返回的title/from/until并附date。
@@ -20,7 +34,7 @@ OpenAPI 2.6.0 在 /usage/query 的响应声明可选 inputState（active/idle/un
 
 Server 0.2.9、OpenAPI 2.4.0 增加 `/usage/query` POST、`/usage/status` GET、`/usage/settings` GET/PATCH、`/usage/applications` GET、`/usage/import` POST 与 `/usage/sync` POST。桌面和独立服务器通过原 Runtime 注入同一 DesktopUsage，继续由原 UsageStore 持有 SQLite。健康接口以 `capabilities.usageApi` 标明可用性。通用 api.mjs 支持这些端点。
 
-新增同步入口覆盖 discover、pair、disconnect、setEndpoint、ensureTasks，分别为 GET /sync/discover、POST /sync/pair、POST /sync/disconnect、PATCH /sync/endpoint、POST /sync/ensure-tasks，原 SyncBridge 执行配对、身份和配置持久化。OpenAPI 2.8.0 删除 POST /sync/resolve：同步冲突一律保留中心版本，不再有冲突候选。OpenAPI 2.5.0 移除日历账号与外部日历导入接口；ICS 订阅通过 PATCH /settings 的 calendarFeeds 管理。
+新增同步入口覆盖 discover、pair、disconnect、setEndpoint、ensureTasks，分别为 GET /sync/discover、POST /sync/pair、POST /sync/disconnect、PATCH /sync/endpoint、POST /sync/ensure-tasks，原 SyncBridge 执行配对、身份和配置持久化。OpenAPI 2.8.0 移除 POST /sync/resolve 和冲突候选。任务实例、日程实例与已有任务模板的同字段竞争以中心最后收到并接受的写入为准。其他字段竞争沿用中心已有值，详见 [sync.md](sync.md)。OpenAPI 2.5.0 移除日历账号与外部日历导入接口；ICS 订阅通过 PATCH /settings 的 calendarFeeds 管理。
 
 行为规则 POST /timelog/goals/{id}/count?date=YYYY-MM-DD 传 counter=trigger/action、step=1/-1、expectedUpdatedAt（初始 null），复用原 countBehavior 和当前业务日规则。状态从目标 GET 的 review 读取，过期计数返回 409。复用客户端计数和撤销语义，整包导入仍保留已存在回顾。
 
@@ -52,7 +66,7 @@ AI Decision 0.1.51 从 API 获取电脑和手机观察，保留原设备/平台�
 | 电脑、手机自动记录                                  | 服务端已有 UsageStore/DesktopUsage、加密 /usage 同步和 /usage/status 管理健康查询，桌面经 usage:* IPC 查询、配置、导入和读取应用目录 | 本机 REST/CLI 缺少对应业务查询和管理入口；AI Decision 仍通过 SQLite 只读适配查询 usage.db              |
 | 目标脚本库与试运行                                  | 中心已执行 QuickJS 脚本，目标 REST 可引用已存在的 scriptId 并读取结果，完整 JSON 导入导出可携带脚本库                                | 专用脚本库管理和试运行 REST/CLI 尚未覆盖界面动作                                                       |
 | 日程、课程、RRULE、ICS 订阅                         | /events、/schedule、/recurrences；ICS 订阅为 PATCH /settings 的 calendarFeeds                                                        | 无                                                                                                     |
-| 设备同步                                            | 本机 REST 已有 status/invite/hub/now 和设备 revoke，配对等另有加密协议；桌面 IPC 还支持 discover/pair/disconnect/setEndpoint         | 本机 REST/CLI 尚未覆盖全部设备管理动作（冲突处理已取消，中心优先）                                     |
+| 设备同步                                            | 本机 REST 已有 status/invite/hub/now 和设备 revoke，配对等另有加密协议；桌面 IPC 还支持 discover/pair/disconnect/setEndpoint         | 本机 REST/CLI 尚未覆盖全部设备管理动作，三方合并规则见 [sync.md](sync.md)                              |
 | 服务器运维                                          | 已有认证 /server/status、/usage/status、/server/shutdown 和 Server admin CLI                                                         | 这些服务器扩展端点及设备 revoke 尚未完整进入运行服务共用的 OpenAPI                                     |
 
 ### 当前 AI Decision 的调用依赖
@@ -77,7 +91,7 @@ Windows / macOS 桌面进程提供 `http://127.0.0.1:<port>/api/v1`，默认端�
 
 `electron/state-service.ts` 是桌面的唯一内存状态和写入队列，UI 与 API 都在持久化成功后提交修改并广播。UI 发送字段级增量，按变更前值做并发检查：修改不同字段可合并；同一字段冲突则拒绝，保留未保存的 UI 内容以供导出，禁止静默覆盖。API 写请求可使用 `If-Match` 指定响应中的 ETag；过期版本返回 409。
 
-任务默认软删除；完成与恢复使用显式幂等动作。重复任务由同步中心按 Cron 生成有限未来窗口，不由完成动作生成。禁止通过普通 PATCH 改写身份、创建时间、完成时间和重复链；这些由专门动作管理。导入使用现有合并规则。整个事务必须通过 Zod 格式与引用校验。
+任务默认软删除；完成与恢复使用显式幂等动作。同步中心按日历规则或 Cron 在有限未来窗口生成重复任务。身份、创建时间、完成时间和重复规则由专门动作管理。导入使用现有合并规则。整个事务必须通过 Zod 格式与引用校验。
 
 主动记录写入、计时与合并导入都检查新占用，命中冲突时整笔不提交并返回 HTTP 409、`error.code: 409`、`error.reason: "TIME_OVERLAP"`。 `error.details` 含 `recordId`、`conflictingRecordId`、`conflictingTimer` 与冲突交集的 `startAt/endAt`（UTC epoch ms，无上限时 `endAt:null`）。读取最新记录和计时、修正区间后重试；不要把重叠当成单纯的 ETag 过期。健康接口的 `capabilities.timeOverlapProtection` 表示中心已启用规则。全状态导入保留服务器的计时，不采纳导入中的计时副本。
 
@@ -89,7 +103,7 @@ OpenAPI 文档由 `src/api-contract.ts` 生成到 `docs/api/openapi.json`，运�
 
 行为规则在 `/timelog/goals` 用 `kind: "behaviorRule"`、`period: "day"`、`trigger` 和 `action` 表示。查询按 `date` 返回 `review`（含 `triggered`、`executed` 与派生 `status`，未计数为 null），`/context` 的当前及上一期返回 `reviewStatus`。当前实现只接受 Dayweave 客户端写入回顾，REST 尚缺计数及撤销入口，整份 `POST /import` 保留已有回顾。此项已列入全功能无头接口待补齐范围。
 
-任务 API 使用 dates/difficulty；子任务新增、PATCH、DELETE 有基于稳定 ID 的专用路由，完成动作共用领域规则。重复配置通过 PUT/DELETE /tasks/{id}/repeat，窗口通过 POST /repeat-rules/generate（through）请求中心。所有操作保留 If-Match；GET /tasks?date=YYYY-MM-DD&view=today 是精确业务日查询。完整模型与升级边界见 task-system.md。
+任务 API 使用 dates/difficulty；子任务新增、PATCH、DELETE 有基于稳定 ID 的专用路由，完成动作共用领域规则。`GET /tasks?date=YYYY-MM-DD&view=today` 是精确业务日查询。完整模型与升级边界见 [任务系统](task-system.md)。
 
 ## 任务与计时关联、事后成果（OpenAPI 2.1.0）
 

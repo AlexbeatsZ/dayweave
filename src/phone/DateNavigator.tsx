@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { IconAction } from '../components/IconAction';
 import { dateKey, shiftDate } from '../model';
 import { weekday } from '../timezone';
 
@@ -24,13 +25,9 @@ export function DateNavigator({
   return (
     <section className="phone-week date-navigator" aria-label="日期导航">
       <div className="phone-week-heading">
-        <button
-          className="icon-button"
-          aria-label="前一周"
-          onClick={() => onDate(shiftDate(date, -7))}
-        >
-          <ChevronLeft size={18} />
-        </button>
+        <IconAction label="前一周" onClick={() => onDate(shiftDate(date, -7))}>
+          <ChevronLeft />
+        </IconAction>
         <label>
           {`${date.slice(0, 4)}年${Number(date.slice(5, 7))}月`}
           <input
@@ -42,16 +39,12 @@ export function DateNavigator({
             }}
           />
         </label>
-        <button className="text-button" onClick={() => onDate(today)}>
+        <button type="button" className="m3-action" onClick={() => onDate(today)}>
           今天
         </button>
-        <button
-          className="icon-button"
-          aria-label="后一周"
-          onClick={() => onDate(shiftDate(date, 7))}
-        >
-          <ChevronRight size={18} />
-        </button>
+        <IconAction label="后一周" onClick={() => onDate(shiftDate(date, 7))}>
+          <ChevronRight />
+        </IconAction>
       </div>
       <div className="phone-week-days">
         {days.map((value, index) => (

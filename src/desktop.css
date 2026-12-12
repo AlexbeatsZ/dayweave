@@ -399,34 +399,6 @@
   .desktop-shell .chart-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .desktop-shell .phone-task-form {
-    padding: 0 26px 22px;
-  }
-  .desktop-shell dialog:has(.phone-task-form) {
-    width: min(660px, calc(100vw - 64px));
-    max-height: calc(100dvh - 64px);
-    padding: 0;
-  }
-  .desktop-shell dialog:has(.phone-task-form) > .dialog-header {
-    padding: 16px 14px 6px 26px;
-  }
-  .desktop-shell .phone-sheet-actions {
-    bottom: -22px;
-    justify-content: flex-end;
-    padding-bottom: 22px;
-  }
-  .desktop-shell .phone-sheet-actions .button {
-    min-height: 42px;
-    border-radius: 11px;
-    font-size: 14px;
-  }
-  .desktop-shell .phone-sheet-actions .danger {
-    margin-right: auto;
-  }
-  .desktop-shell .phone-sheet-actions .primary {
-    flex: 0 0 auto;
-    min-width: 140px;
-  }
   .desktop-shell .phone-sidebar-empty {
     font-size: 12px;
   }

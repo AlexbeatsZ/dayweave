@@ -1,0 +1,168 @@
+.m3-action {
+  --action-color: var(--md-sys-color-primary);
+  --action-background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 8px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--action-background);
+  color: var(--action-color);
+  font: var(--md-type-label-large);
+}
+
+.m3-action svg {
+  width: 20px;
+  height: 20px;
+}
+
+.m3-action-filled {
+  --action-color: var(--md-sys-color-on-primary);
+  --action-background: var(--md-sys-color-primary);
+}
+
+.m3-icon-action {
+  --action-color: var(--md-sys-color-on-surface-variant);
+  width: 48px;
+  height: 48px;
+  padding: 0;
+}
+
+.m3-action-danger {
+  --action-color: var(--md-sys-color-error);
+}
+
+.m3-action:enabled:hover {
+  background-color: color-mix(in srgb, currentColor 8%, var(--action-background));
+}
+
+.m3-action:enabled:active {
+  background-color: color-mix(in srgb, currentColor 10%, var(--action-background));
+}
+
+:root .m3-action:focus-visible {
+  outline-offset: -3px;
+}
+
+:root .m3-action-filled:focus-visible {
+  outline-color: var(--md-sys-color-on-primary);
+}
+
+.m3-action:disabled {
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
+  opacity: 1;
+}
+
+.m3-action-filled:disabled {
+  background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+}
+
+.m3-connected-buttons,
+:root :is(.material-expressive, .app-dialog) .phone-segments {
+  display: flex;
+  gap: 2px;
+  padding: 0;
+  background: transparent;
+}
+
+.m3-connected-buttons > label {
+  display: grid;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.m3-connected-buttons input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.m3-connected-buttons > label > span,
+:root :is(.material-expressive, .app-dialog) .phone-segments > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 48px;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface-variant);
+  font: var(--md-type-label-large);
+  text-align: center;
+}
+
+.m3-connected-buttons > label:first-child > span,
+:root :is(.material-expressive, .app-dialog) .phone-segments > button:first-child {
+  border-start-start-radius: 999px;
+  border-end-start-radius: 999px;
+}
+
+.m3-connected-buttons > label:last-child > span,
+:root :is(.material-expressive, .app-dialog) .phone-segments > button:last-child {
+  border-start-end-radius: 999px;
+  border-end-end-radius: 999px;
+}
+
+.m3-connected-buttons :checked + span,
+:root :is(.material-expressive, .app-dialog) .phone-segments > button[aria-pressed='true'] {
+  border-radius: 999px;
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  box-shadow: none;
+}
+
+.m3-connected-buttons input:enabled:hover + span,
+:root :is(.material-expressive, .app-dialog) .phone-segments > button:enabled:hover {
+  background-image: linear-gradient(
+    color-mix(in srgb, currentColor 8%, transparent),
+    color-mix(in srgb, currentColor 8%, transparent)
+  );
+}
+
+.m3-connected-buttons :focus-visible + span {
+  outline: 3px solid var(--md-sys-color-primary);
+  outline-offset: -3px;
+}
+
+@media (forced-colors: active) {
+  .m3-action-filled {
+    border: 1px solid ButtonText;
+  }
+
+  .m3-action:disabled {
+    color: GrayText;
+  }
+
+  .m3-connected-buttons > label > span,
+  :root :is(.material-expressive, .app-dialog) .phone-segments > button {
+    border: 1px solid ButtonText;
+  }
+
+  .m3-connected-buttons :checked + span,
+  :root :is(.material-expressive, .app-dialog) .phone-segments > button[aria-pressed='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+
+  :root .m3-action:focus-visible,
+  :root .m3-action-filled:focus-visible,
+  .m3-connected-buttons :focus-visible + span {
+    outline-color: ButtonText;
+  }
+}

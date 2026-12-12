@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { mergeTaskEntity } from './task-merge.js';
 import { normalizeTaskChanges, stateSchema, stateFields, type AppState } from './model.js';
 import { assertPlanGroupChanges } from './plan-groups.js';
-import { stable } from './sync/document.js';
+import { mergeTaskTemplate, stable } from './sync/document.js';
 import { finishDueTimer, type State as TimeState } from './timelog/domain.js';
 import { assertTimeOccupancy } from './timelog/occupancy.js';
 
@@ -108,7 +108,7 @@ export function applyDelta(state: AppState, value: StateDelta, strict = true): A
     current: Record<string, unknown>,
     before: Record<string, unknown>,
     after: Record<string, unknown>,
-    timestamps = true,
+    { timestamps = true, collection }: { timestamps?: boolean; collection?: string } = {},
   ) => {
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
       if (key === '__proto__' || key === 'constructor' || key === 'prototype')
@@ -125,6 +125,13 @@ export function applyDelta(state: AppState, value: StateDelta, strict = true): A
           .at(-1);
         continue;
       }
+      const template = mergeTaskTemplate(collection, key, before, after, current, () => {
+        if (strict) throw new StateConflict();
+      });
+      if (template) {
+        current[key] = template;
+        continue;
+      }
       if (strict && !equal(current[key], before[key]) && !equal(current[key], after[key]))
         throw new StateConflict();
       if (Object.hasOwn(after, key)) current[key] = structuredClone(after[key]);
@@ -138,7 +145,7 @@ export function applyDelta(state: AppState, value: StateDelta, strict = true): A
       before: Record<string, unknown> | null;
       after: Record<string, unknown> | null;
     },
-    task = false,
+    collection?: string,
   ) => {
     const index = rows.findIndex((item) => (item.prefix ?? item.id) === change.id);
     const current = rows[index];
@@ -152,19 +159,33 @@ export function applyDelta(state: AppState, value: StateDelta, strict = true): A
       if (!current) {
         if (strict) throw new StateConflict();
         rows.push(structuredClone(change.after));
-      } else if (task)
+      } else if (collection === 'tasks' || collection === 'calendarEvents')
         rows[index] = mergeTaskEntity(change.before, change.after, current, () => {
           if (strict) throw new StateConflict();
         });
-      else patch(current, change.before, change.after);
+      else patch(current, change.before, change.after, { collection });
     }
   };
-  for (const change of delta.entities)
-    applyChange(
-      next[change.collection],
-      change,
-      change.collection === 'tasks' || change.collection === 'calendarEvents',
+  const activatedRules = new Map<string, 'repeatRules' | 'recurrences'>();
+  for (const change of delta.entities) {
+    if (
+      change.after?.enabled === true &&
+      change.before?.enabled !== true &&
+      (change.collection === 'repeatRules' ||
+        (change.collection === 'recurrences' && change.after.target === 'task'))
+    )
+      activatedRules.set(change.id, change.collection);
+    applyChange(next[change.collection], change, change.collection);
+  }
+  for (const [prefix, collection] of activatedRules) {
+    const cron = next.repeatRules.find((rule) => rule.prefix === prefix && rule.enabled);
+    const rrule = next.recurrences.find(
+      (rule) => rule.prefix === prefix && rule.target === 'task' && rule.enabled,
     );
+    if (!cron || !rrule) continue;
+    if (strict) throw new StateConflict();
+    (collection === 'repeatRules' ? rrule : cron).enabled = false;
+  }
   if (delta.settings) patch(next.settings, delta.settings.before, delta.settings.after);
   if (delta.timer) {
     if (strict && !equal(next.timer, delta.timer.before) && !equal(next.timer, delta.timer.after))
@@ -221,7 +242,7 @@ export function applyDelta(state: AppState, value: StateDelta, strict = true): A
             current[field] as Record<string, unknown>,
             previous[field] as Record<string, unknown>,
             changed[field] as Record<string, unknown>,
-            module !== 'tagColors',
+            { timestamps: module !== 'tagColors' },
           );
         } else {
           patch(

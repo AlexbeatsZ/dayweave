@@ -42,6 +42,7 @@ import {
   saveEvent,
   deleteEvent,
   configureRecurrence,
+  disableRecurrence,
   eventsOnDate,
   eventBounds,
   calendarOccurrences,
@@ -248,16 +249,14 @@ export async function handleExtendedRoute(c: Context): Promise<boolean> {
           input.enabled,
           input.dateOffsets,
         );
-      return {
-        ...state,
-        recurrences: state.recurrences.map((row) =>
-          row.prefix === taskPrefix(id)
-            ? { ...row, enabled: false, updatedAt: new Date().toISOString() }
-            : row,
-        ),
-      };
+      return disableRecurrence(state, id, target);
     });
-    send(snapshot.state.recurrences.find((row) => row.prefix === taskPrefix(id)) ?? null, snapshot);
+    send(
+      snapshot.state.recurrences.find(
+        (row) => row.prefix === taskPrefix(id) && row.target === target,
+      ) ?? null,
+      snapshot,
+    );
     return true;
   }
   if (route === '/arrangements/migration' && method === 'GET') {

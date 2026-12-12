@@ -82,6 +82,53 @@ ssh -N -L 49733:127.0.0.1:49731 meta@192.168.31.214
 | `GET /export`、`POST /import`                                                 | 完整备份或兼容旧程序备份的合并导入                                                                                                                                                |
 | `GET /openapi.json`                                                           | 统一 OpenAPI                                                                                                                                                                      |
 
+## 任务系列修改
+
+`PATCH /tasks/{id}` 默认只更新给定的实例。修改整个系列前，先从目标服务读取 `GET /openapi.json`，确认 `PATCH /tasks/{id}` 的 `scope` 枚举含 `all` 且声明了 `confirm`。旧版本可能忽略查询参数并仅修改给定的实例。
+
+使用 `scope=all&confirm=true` 同时更新同前缀的未删除实例和该系列已有的重复模板。只有请求中提供且与目标实例原值不同的 `title`、`notes`、`estimatedMinutes`、`difficulty`、`listId`、`tags` 会传播。旧任务缺省的 `estimatedMinutes` 与 `null` 视为同值。`dates`、`actualMinutes`、`subtasks`、`pinned` 和 `order` 只改目标实例。返回目标实例及当前 ETag。建议先读取最新 ETag 并随请求发送，过期返回 409。
+
+将 JSON 请求体保存到文件，例如 `/tmp/.agents/dayweave-task-series.json` 的内容为 `{ "estimatedMinutes": 30 }`，再使用现有 CLI：
+
+```sh
+node scripts/api.mjs --if-match '"REVISION"' --body-file /tmp/.agents/dayweave-task-series.json PATCH '/tasks/TASK_ID?scope=all&confirm=true'
+```
+
+## 重复待办
+
+待办支持日历规则（RRULE）和五字段 Cron。两种规则都可离线配置、编辑和停用，本机保存后通过业务协议 4 同步。同字段以中心最后收到并接受的写入为准。同一系列最多启用一种规则，切换时继承前一个启用模板并保留两套发生台账。
+
+| 方法              | 配置与停用                          | 读取规则、模板和发生台账                          |
+| ----------------- | ----------------------------------- | ------------------------------------------------- |
+| 日历规则（RRULE） | `PUT/DELETE /tasks/{id}/recurrence` | `GET /recurrences`，待办规则的 `target` 为 `task` |
+| 五字段 Cron       | `PUT/DELETE /tasks/{id}/repeat`     | `GET /repeat-rules`                               |
+
+以下两份请求分别配置每周一生成一次，并将同一个实例安排在该业务日及之后两天。日历规则的 `dtstart` 是实际首次发生的日期，`timeZone` 是规则时区。Cron 依次填写分钟、小时、月日、月份、星期，按档案的业务时区解释。示例中的 04:00 触发假定业务日从 04:00 或更早开始。使用 `DELETE` 停用对应规则，保留已生成实例及发生台账。
+
+将日历规则保存为 `recurrence.json`。
+
+```json
+{
+  "definitions": [
+    { "dtstart": "2026-12-14", "rrule": "FREQ=WEEKLY;BYDAY=MO", "timeZone": "Asia/Shanghai" }
+  ],
+  "dateOffsets": [0, 1, 2]
+}
+```
+
+将 Cron 规则保存为 `cron.json`。
+
+```json
+{ "cron": "0 4 * * 1", "dateOffsets": [0, 1, 2] }
+```
+
+```sh
+node scripts/api.mjs --body-file recurrence.json PUT /tasks/TASK_ID/recurrence
+node scripts/api.mjs --body-file cron.json PUT /tasks/TASK_ID/repeat
+```
+
+只有同步中心生成实例。`POST /repeat-rules/generate` 接收 `{"through":"YYYY-MM-DD"}`，同时扩展两种待办规则和日程的生成窗口。未连接中心返回 503。每个待办系列在同一原始业务日最多自动生成一条，改期或删除的实例继续占用原业务日。Task ID 前缀用于关联系列，接口操作使用完整 ID，复制任务产生新前缀。
+
 ## 任务范围与计时
 
 0.4.0 手机的日计划与周计划按所选日程时区计算，周计划为周一至周日；待办箱仅判断 `dates={}`，与 `listId` 无关。默认清单 ID `inbox` 表示未分组。任务 `order` 保存用户拖动顺序，确认框中的序号由当前可见未完成任务推导，不是永久编号。
@@ -177,6 +224,4 @@ Android 不运行 HTTP 服务。ROG AI 调用中心 profile 的接口，修改�
 
 `POST /tasks/{id}/subtasks` 新增（可传稳定 id），`PATCH/DELETE /tasks/{id}/subtasks/{subtaskId}` 增量修改/软删除；父完成/撤销会联动所有子任务，子任务全部完成会完成父任务。历史事件由领域层记录。
 
-`PUT /tasks/{id}/repeat` 写 `{ "cron": "0 4 * * 1", "dateOffsets": [0,1,2] }`，每周生成一个含三天日期的普通任务；中心统一提前生成，取消用 DELETE 同一路由，不删实例。`GET /repeat-rules` 查看模板与触发账本，`POST /repeat-rules/generate` 的 `{through:"YYYY-MM-DD"}` 经中心扩展，未连接返回不可用。Task ID 前缀只用于系列展示，完整 ID 才是实体；复制产生新前缀。
-
-备份 state.version=2，支持 v1 迁移并改写全部任务引用。离线工具 `npx tsx scripts/migrate-task-state.ts <旧备份.json> <新输出目录>` 生成迁移状态和完整身份映射；它不改输入。中心、客户端及 AI Decision 必须协调升级并保留原始 checkpoint，见 ../design/task-system.md；禁止旧端混写。
+备份 `state.version=2`，支持 v1 迁移并改写全部任务引用。离线工具 `npx tsx scripts/migrate-task-state.ts <旧备份.json> <新输出目录>` 从只读输入生成迁移状态和完整身份映射。中心和客户端使用业务协议 4，须保留原始 checkpoint，并与 AI Decision 协调升级。详见 [任务系统设计](../design/task-system.md)。

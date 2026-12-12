@@ -5,22 +5,17 @@ import {
   type CalendarEvent,
   type RecurrenceDefinition,
 } from './event-model.js';
-import {
-  newTask,
-  taskTemplateSchema,
-  type AppState,
-  type Task,
-  type RecurrenceRule,
-} from './model.js';
+import type { AppState, Task, RecurrenceRule } from './model.js';
 import { taskPrefix } from './task-domain.js';
+import {
+  newTaskOccurrence,
+  taskOccurrenceDate,
+  taskOccurrenceDays,
+  taskOccurrenceTemplate,
+} from './task-occurrence.js';
 import { nextInstanceId, occurrenceKey, recurrenceDates, validateRrule } from './recurrence.js';
-import { dayStart, shiftDay, wallTime, zoneDateKey, weekday, businessDateKey } from './timezone.js';
+import { dayStart, shiftDay, wallTime, zoneDateKey, weekday } from './timezone.js';
 import type { Occurrence } from './schedule.js';
-
-const taskOccurrenceDate = (value: string, zone: string, start = '00:00') =>
-  value.includes('T')
-    ? businessDateKey(wallTime(value.slice(0, 10), value.slice(11), zone), zone, start)
-    : value;
 
 /** Existing widget/context consumers retain their occurrence projection and exact epoch bounds. */
 export function calendarOccurrences(
@@ -214,7 +209,7 @@ export function deleteEvent(
         : row,
     ),
     recurrences: state.recurrences.map((rule) =>
-      rule.prefix !== prefix
+      rule.prefix !== prefix || rule.target !== 'event'
         ? rule
         : {
             ...rule,
@@ -237,6 +232,42 @@ export function deleteEvent(
   };
 }
 
+class RecurrenceTargetConflict extends Error {
+  readonly status = 409;
+
+  constructor() {
+    super('该系列前缀已有另一类型的重复规则。');
+  }
+}
+
+export function recurrenceForTarget(
+  state: AppState,
+  prefix: string,
+  target: RecurrenceRule['target'],
+) {
+  const previous = state.recurrences.find((row) => row.prefix === prefix);
+  if (previous && previous.target !== target) throw new RecurrenceTargetConflict();
+  return previous;
+}
+
+export function recurrenceConfiguration(rule?: RecurrenceRule) {
+  if (!rule) return;
+  const { occurrences: _occurrences, updatedAt: _at, ...config } = rule;
+  return config;
+}
+
+export function disableRecurrence(state: AppState, id: string, target: RecurrenceRule['target']) {
+  const previous = recurrenceForTarget(state, taskPrefix(id), target);
+  if (!previous?.enabled) return state;
+  const at = new Date().toISOString();
+  return {
+    ...state,
+    recurrences: state.recurrences.map((row) =>
+      row === previous ? { ...row, enabled: false, updatedAt: at } : row,
+    ),
+  };
+}
+
 /** Rules affect new occurrences. Applying properties to persisted instances is an explicit action. */
 export function configureRecurrence(
   state: AppState,
@@ -246,13 +277,17 @@ export function configureRecurrence(
   enabled = true,
   dateOffsets = [0],
 ): AppState {
-  const prefix = taskPrefix(entity.id),
-    at = new Date().toISOString();
+  const prefix = taskPrefix(entity.id);
+  const previous = recurrenceForTarget(state, prefix, target);
+  const cron = state.repeatRules.find((row) => row.prefix === prefix);
+  if (target === 'event' && cron) throw new RecurrenceTargetConflict();
+  const activeCronTemplate =
+    target === 'task' && !previous?.enabled && cron?.enabled ? cron.template : undefined;
+  const at = new Date().toISOString();
   for (const definition of definitions) {
     if (definition.rrule) validateRrule(definition.rrule);
     recurrenceDates(definition, definition.dtstart.slice(0, 10));
   }
-  const previous = state.recurrences.find((row) => row.prefix === prefix);
   const rule: RecurrenceRule = {
     prefix,
     target,
@@ -261,8 +296,12 @@ export function configureRecurrence(
     dateOffsets,
     occurrences: { ...previous?.occurrences },
     ...(target === 'task'
-      ? { taskTemplate: taskTemplateSchema.strip().parse(entity) }
-      : { eventTemplate: eventTemplateSchema.strip().parse(entity) }),
+      ? {
+          taskTemplate:
+            (activeCronTemplate ? structuredClone(activeCronTemplate) : previous?.taskTemplate) ??
+            taskOccurrenceTemplate(entity as Task),
+        }
+      : { eventTemplate: previous?.eventTemplate ?? eventTemplateSchema.strip().parse(entity) }),
     createdAt: previous?.createdAt ?? at,
     updatedAt: at,
   };
@@ -278,17 +317,20 @@ export function configureRecurrence(
     target === 'task'
       ? Object.hasOwn((entity as Task).dates, firstDate)
       : (entity as CalendarEvent).date === firstDate;
-  if (!previous && isFirst) {
+  if (!previous && !cron && isFirst) {
     const first = definitions[0];
     rule.occurrences[occurrenceKey(first.dtstart, first.timeZone)] = entity.id;
   }
   return {
     ...state,
     recurrences: [...state.recurrences.filter((row) => row.prefix !== prefix), rule],
-    // A series has exactly one active generator, including after a Cron-to-RRULE edit.
-    repeatRules: state.repeatRules.map((row) =>
-      row.prefix === prefix ? { ...row, enabled: false, updatedAt: at } : row,
-    ),
+    // A series has at most one active generator.
+    repeatRules:
+      target === 'task'
+        ? state.repeatRules.map((row) =>
+            row === cron && row.enabled ? { ...row, enabled: false, updatedAt: at } : row,
+          )
+        : state.repeatRules,
     calendarEvents:
       target === 'event' && isFirst
         ? state.calendarEvents.map((row) =>
@@ -304,7 +346,12 @@ export function configureRecurrence(
 }
 
 /** Only the elected hub invokes this inside the original serialized StateService write. */
-export function generateRecurrences(state: AppState, through?: string, at = Date.now()): AppState {
+export function generateRecurrences(
+  state: AppState,
+  through?: string,
+  at = Date.now(),
+  taskDays = taskOccurrenceDays(state),
+): AppState {
   const today = zoneDateKey(at, state.settings.timeZone),
     target = through ?? shiftDay(today, 42);
   if (target > shiftDay(today, 366)) throw new Error('最多提前生成一年内的重复实例');
@@ -317,6 +364,7 @@ export function generateRecurrences(state: AppState, through?: string, at = Date
   const recurrences = state.recurrences.map((rule) => {
     if (!rule.enabled || generated >= 512) return rule;
     const occurrences = { ...rule.occurrences };
+    const occupied = taskDays.get(rule.prefix) ?? new Set<string>();
     for (const definition of rule.definitions) {
       const window =
         rule.target === 'event' &&
@@ -330,31 +378,15 @@ export function generateRecurrences(state: AppState, through?: string, at = Date
         const key = occurrenceKey(date, definition.timeZone);
         if (occurrences[key]) continue;
         if (generated >= 512) break;
-        const id = nextInstanceId(rule.prefix, used);
+        let id: string;
         if (rule.target === 'task') {
           const day = taskOccurrenceDate(date, definition.timeZone, state.settings.dayStartsAt);
-          if (day > window) continue;
-          const template = rule.taskTemplate!;
-          tasks.push(
-            newTask(template.title, {
-              ...template,
-              id,
-              dates: Object.fromEntries(
-                rule.dateOffsets.map((offset) => [shiftDay(day, offset), null]),
-              ),
-              subtasks: template.subtasks
-                .filter((row) => !row.deletedAt)
-                .map((row) => ({
-                  ...row,
-                  id: crypto.randomUUID(),
-                  done: false,
-                  completedAt: null,
-                  deletedAt: null,
-                  history: [],
-                })),
-            }),
-          );
+          if (day > window || occupied.has(day)) continue;
+          id = nextInstanceId(rule.prefix, used);
+          tasks.push(newTaskOccurrence(rule.taskTemplate!, id, day, rule.dateOffsets));
+          occupied.add(day);
         } else {
+          id = nextInstanceId(rule.prefix, used);
           const template = definition.eventTemplate ?? rule.eventTemplate!;
           events.push(
             newEvent({
