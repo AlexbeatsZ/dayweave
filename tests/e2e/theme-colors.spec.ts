@@ -28,12 +28,15 @@ test('custom and native palettes update complete surfaces, survive reload and re
   }, materialPreviewState());
   await page.goto('/');
   await page.getByRole('button', { name: '设置与同步', exact: true }).click();
+  const sources = page.getByRole('radiogroup', { name: '主题配色', exact: true });
+  const customSource = sources.getByRole('radio', { name: '自定义', exact: true });
+  const systemSource = sources.getByRole('radio', { name: '系统配色', exact: true });
   const primary = () =>
     page.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary').trim(),
     );
   const original = await primary();
-  await page.getByRole('button', { name: '自定义', exact: true }).click();
+  await customSource.check();
   await page.getByRole('button', { name: '主题色 #6750a4', exact: true }).click();
   await expect.poll(primary).not.toBe(original);
   const custom = await primary();
@@ -42,13 +45,11 @@ test('custom and native palettes update complete surfaces, survive reload and re
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByRole('button', { name: '设置与同步', exact: true }).click();
-  await expect(page.getByRole('button', { name: '自定义', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(customSource).toBeChecked();
   await page.getByRole('button', { name: '浅色', exact: true }).click();
   await expect.poll(primary).toBe(custom);
-  await page.getByRole('button', { name: '系统配色', exact: true }).click();
+  await systemSource.check();
+  await expect(systemSource).toBeChecked();
   await expect(
     page.getByText('使用此设备的系统动态配色。更换系统配色后会自动更新。'),
   ).toBeVisible();
@@ -65,6 +66,51 @@ test('custom and native palettes update complete surfaces, survive reload and re
   });
   await expect.poll(primary).toBe(original);
   await expect(page.getByText('此环境暂不提供系统配色，当前使用默认配色。')).toBeVisible();
+});
+
+test('theme source keyboard navigation keeps the selected label on one line at 320px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.addInitScript(
+    (state) => localStorage.setItem('dayweave.v1', JSON.stringify(state)),
+    materialPreviewState(),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: '打开导航', exact: true }).click();
+  await page.getByRole('button', { name: '设置与同步', exact: true }).click();
+
+  const sources = page.getByRole('radiogroup', { name: '主题配色', exact: true });
+  const defaultSource = sources.getByRole('radio', { name: '默认', exact: true });
+  const systemSource = sources.getByRole('radio', { name: '系统配色', exact: true });
+  await expect(defaultSource).toBeChecked();
+  await defaultSource.press('ArrowRight');
+  await expect(systemSource).toBeFocused();
+  await expect(systemSource).toBeChecked();
+  await expect(page.getByText('此环境暂不提供系统配色，当前使用默认配色。')).toBeVisible();
+
+  const selectedLabel = sources.getByText('系统配色', { exact: true });
+  await expect(selectedLabel).toBeInViewport({ ratio: 1 });
+  expect(
+    await selectedLabel.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element.lastChild!);
+      const bounds = element.getBoundingClientRect();
+      const visibleText = text.getBoundingClientRect();
+      return {
+        lines: text.getClientRects().length,
+        fits: visibleText.left >= bounds.left && visibleText.right <= bounds.right,
+        height: bounds.height,
+      };
+    }),
+  ).toEqual({ lines: 1, fits: true, height: 48 });
+  expect(await sources.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+    true,
+  );
+
+  await systemSource.press('ArrowLeft');
+  await expect(defaultSource).toBeFocused();
+  await expect(defaultSource).toBeChecked();
 });
 
 test('goal list and editor retain readable geometry, one surface and reachable actions on compact screens', async ({

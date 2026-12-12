@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AppState } from '../model';
 import { colorPattern, createPalette, defaultThemeColor } from '../material/palette';
 import { systemPaletteStatus } from '../theme';
+import { ConnectedChoice } from './ConnectedChoice';
 
 export function ColorThemeSettings({
   settings,
@@ -29,27 +30,17 @@ export function ColorThemeSettings({
   };
   return (
     <div className="color-theme-settings">
-      <span id="color-source-label" className="settings-field-label">
-        主题配色
-      </span>
-      <div className="color-source-choices" role="group" aria-labelledby="color-source-label">
-        {(
-          [
-            ['default', '默认'],
-            ['system', '系统配色'],
-            ['custom', '自定义'],
-          ] as const
-        ).map(([value, title]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={source === value}
-            onClick={() => void save({ colorSource: value })}
-          >
-            {title}
-          </button>
-        ))}
-      </div>
+      <span className="settings-field-label">主题配色</span>
+      <ConnectedChoice
+        label="主题配色"
+        value={source}
+        options={[
+          { value: 'default', label: '默认' },
+          { value: 'system', label: '系统配色' },
+          { value: 'custom', label: '自定义' },
+        ]}
+        onChange={(colorSource) => void save({ colorSource })}
+      />
       {source === 'system' && (
         <p className="field-hint" role="status">
           {capability === 'android'

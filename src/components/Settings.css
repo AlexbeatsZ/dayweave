@@ -105,25 +105,9 @@ dialog.settings-modal::backdrop {
   line-height: 20px;
   font-weight: 500;
 }
-.color-source-choices {
-  display: flex;
-  border: 1px solid var(--md-sys-color-outline);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.color-source-choices button {
-  flex: 1;
-  min-height: 48px;
-  padding: 8px 12px;
-  border-right: 1px solid var(--md-sys-color-outline);
-}
-.color-source-choices button:last-child {
-  border-right: 0;
-}
-.color-source-choices button[aria-pressed='true'] {
-  background: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
-  font-weight: 600;
+.color-theme-settings .m3-connected-buttons > label {
+  flex-basis: auto;
+  white-space: nowrap;
 }
 .custom-theme-color {
   display: grid;
@@ -167,7 +151,7 @@ dialog.settings-modal::backdrop {
   font-weight: 600;
 }
 
-.settings-modal :is(input:not([type='checkbox']), textarea, select) {
+.settings-modal :is(input:not([type='checkbox'], [type='radio']), textarea, select) {
   width: 100%;
   min-width: 0;
   min-height: 42px;
@@ -384,7 +368,7 @@ dialog.settings-modal::backdrop {
     font-size: 12px;
   }
 
-  .settings-modal :is(input:not([type='checkbox']), textarea, select) {
+  .settings-modal :is(input:not([type='checkbox'], [type='radio']), textarea, select) {
     font-size: 16px;
   }
 }

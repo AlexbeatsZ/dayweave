@@ -38,6 +38,8 @@
 
 文字层级与断点布局各自管理。设置分类在 360px 以下按标签实际宽度分配一排五列。图表刻度、节次标尺和计时数字按组件的可读性与空间约束取值。浏览器回归在 390px 和 1440px 宽度核对跨页面字号及行高，并在 320px 核对设置分类显示完整。
 
+页面错误与通知横幅使用 Body Medium（字号 14px，行高 20px）。
+
 ### 按钮按用途统一（2026-12-11）
 
 Material 3 按操作的重要性和上下文提供填充、色调、描边和文字等样式。带文字的按钮可以配前置图标，常见且含义明确的动作可以使用图标按钮。Material 3 Expressive 的连接式按钮组接替原分段按钮。Dayweave 将连接式样式用于需要显示当前选项的互斥选择。[Google 按钮](https://developer.android.com/develop/ui/compose/components/button?hl=en) · [Google 图标按钮](https://developer.android.com/develop/ui/compose/components/icon-button?hl=en) · [Google 按钮组](https://developer.android.com/develop/ui/compose/components/button-group?hl=en)
@@ -53,6 +55,8 @@ Material 3 按操作的重要性和上下文提供填充、色调、描边和文
 | 互斥选择                     | 连接式按钮组显示选中项，系列范围使用原生单选语义                             | 修改范围、记录模式                     |
 | 页面主要新增入口             | 共用 56px 高的 `FloatingAdd`；手机显示带无障碍名称的加号，宽屏显示加号和文案 | 新建任务、新增日程、添加目标、手动记录 |
 | 活动分组内新增               | 网格末尾显示加号和“新建活动”，复用活动网格的对齐、形状和交互反馈，无常驻描边 | 积极、日常、消极活动                   |
+
+主题配色、安排模式和系列修改范围共用 `ConnectedChoice`。主题配色在 320px 宽度下可用方向键切换，选中的「系统配色」标签保持单行。
 
 页面级新增沿用 Material 的 FAB 与扩展 FAB 形式，手机和宽屏的切换由共享布局决定。[Google 浮动操作按钮](https://developer.android.com/develop/ui/compose/components/fab?hl=en)
 
