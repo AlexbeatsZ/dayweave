@@ -6,26 +6,15 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 
 # Current State
 
-- 2026-12-12 手动记录和目标卡片共用避开底栏的互斥菜单，键盘与 Android 返回可关闭并恢复触发焦点。记录删除、补空档和计时预设在弹窗内反馈写入失败，磁盘异常由原保存队列重试。暂停与继续共用圆环内固定位置，计时和设置操作采用共享 Material 触区与文字角色，接口复制反馈留在设置内。仍待预览审阅。
-
-- 2026-12-12 安排页顶部使用「待办 / 日程」连接式单选组，与系列修改范围共用 ConnectedChoice，月视图与周视图按模式分别保留。未改业务或版本，仍待用户预览授权。
-
-- 2026-12-11 默认启用共享 Material 文字角色。待办与日程表单、日期导航按用途复用文字、图标、填充主按钮和连接式按钮组。计时活动库的组内新增与活动网格对齐。组件选择及对应 Google 来源见 `docs/design/material-expressive.md`。
-
-- 2026-12-11 候选源码客户端 0.5.26/code48、Server 0.2.20、OpenAPI 2.14.0、状态 JSON 2/业务协议 4。待办默认保存本次，确认后将实际改变的系列属性应用到同前缀实例和已有模板。日历规则（RRULE）与五字段 Cron 都可离线配置和停用，同一系列最多启用一种。中心按最后收到并接受的写入合并同字段修改，本机陈旧 delta 整笔拒绝。只有中心生成实例，每个系列同一原始业务日最多自动生成一条，改期或删除的实例继续占用原日。待办和日程共用折叠重复设置、系列确认和固定保存栏。详见 `docs/log/2026-12.md`。
-
-- 2026-12-11 完成 0.5.26 候选源码缺陷修复。Modal 统一处理嵌套返回，时段的当前勾选与只读历史分开呈现，未完成序号按任务去重，删除和撤销等待落盘。旧档案保留原时段，`commitState` 按状态的时区和日界线拒绝新增、改入或恢复无效范围。目标脚本读取有效子任务和当前课程实例，按可读输入变化重算历史，写回前复核输入快照，`ctx.util` 使用同一快照的时间设置。固定 ScriptJudge 回归的时钟并补跨日测试。290 项 Node、24 项隔离浏览器、类型与改动文件格式检查通过，详见 `docs/log/2026-12.md`。
-
-- 2026-12-09 候选源码客户端0.5.26/code48、Server0.2.20、OpenAPI2.13.0/业务协议4：同日多时段、from/until范围与预设、带时段归属的完成事实和历史投影；活动/FAB/任务计时图标收敛，自动记录以稳定deviceId着色且Material不覆盖边条。278项Node、类型/格式和相关58项浏览器分批通过，真实隔离HTTP/CLI、delta/同步/DST和脚本投影已覆盖。预览Mac `.local/preview/task-slots/`；尚未打包/发布/安装，生产仍为下述0.5.25/0.2.19。
+- 2026-12-12 已发布客户端 0.5.26（Android code48）及 Server 0.2.20，当前接口 OpenAPI 2.14.0、状态 JSON v2、业务同步协议 4。GitHub 的 `v0.5.26` 是 latest，两项 Release 分别核对了 11 和 3 件正式资产。桌面和 Android 的程序来自 `b1e01a5`，`a3b9ac0` 仅更新交付说明和验收脚本，Server/AI 工具随后重新封装。
+- 先升级原 ROG DayweaveHub，生产 Server 0.2.20（PID 14396，Session 0）保留原 profile、7 条配对记录（含历史）、身份/令牌、原有 1419 项任务、2277 条记录、9 个目标的 ID，以及 381083 条自动记录。恢复检查点已验证，health/export 共采样 7 次，最大 75 ms。同步入口仍为 Tailscale 优先、Sakura HTTPS 次之。
+- Mac arm64 和 OMEN 已更新并恢复托盘、完成同步。Mac 固定证书签名及正式包的 API、UI、落盘检查通过，原 277 条记录的任务关联保留。ROG 桌面已更新并保持关闭。Redmi K70 与小米平板 6 Pro 均原位升级到 0.5.26/code48，原 UID、签名、首次安装时间、数据目录、配对和小组件绑定保留，两台前台同步均通过中心业务序号复核。部署证据在 Mac 仓库 `.local/deploy-0.5.26/`。
+- 0.5.26 任务支持同日多时段、`from`/`until` 范围及带时段归属的完成事件。普通保存只更新本次，确认系列修改后传播实际改动的系列属性。五字段 Cron 与 RRULE 可离线配置和停用，中心按启用模式生成，同一系列的同一原始业务日最多自动生成一次。同字段以中心最后接受的写入为准，本机陈旧 delta 整笔拒绝。
+- 当前 Material 界面统一待办与日程模式、系列范围及主题配色的单选样式，月/周视图按模式独立记忆。手动记录与目标卡片菜单可用键盘及 Android 返回关闭并恢复焦点。记录删除、补空档和计时预设在当前弹窗反馈写入失败；暂停/继续共用圆环内位置。组件选择及来源见 `docs/design/material-expressive.md`。
 
 - 2026-12-02 用户确定采用 Pixel / Material 3 Expressive，设计分支与本地主分支已整合到 `main`。主导航为待办/记录/目标/安排/统计，手机五等宽底栏、桌面常驻侧栏；记录只有时间线/计时，目标分为进行/完成。原生 Pixel Material You 课程小组件保留，同一响应式树跨断点不丢状态。
 - 目标标题 `name` 与多行介绍 `description` 分开，介绍最多 10000 字符。新增 `kind: experience`，没有周期、进度或判定；不进入上期统计、热力图与脚本数据。归档使用既有 `archived`，进入完成并可恢复，编辑不会自动恢复；当期达标不自动归档。完成页无新增、计数或勾选。目标页底部说明已移除。
 - 任务只按手动 `order` 排列；优先级编辑/周视图标签/排序及日期、难度排序已移除。旧 priority 仅兼容读取/同步，POST/PATCH 不接受。完成状态与置顶分组保留。
-- 生产 OpenAPI 为 2.12.0，状态 JSON 版本 2、业务同步协议 3。经验类型要求中心与所有客户端配套升级；已按用户授权先中心后客户端完成升级，没有改写生产业务内容。
-- 0.5.22 业务整合验收：274 项 Node、完整类型/格式、28 项相关浏览器和 4 项主题/活动补充流程通过；Android 编译/lint/28 项 JVM、Mac 与 Windows 各8项中心集成、CLI、桌面/API/托盘、Windows portable 通过。32 张隔离预览含默认/自定义浅深色。
-- 2026-12-05 客户端 0.5.25/code47 已发布并原位安装 Mac、OMEN、ROG 桌面、Redmi K70、小米平板 6 Pro；Server 0.2.19/PID32140 不变。Mac（固定证书）和 OMEN 已恢复托盘并 connected/synced，ROG 桌面保持关闭；两台 Android 沿用原签名，UID/首次安装时间/组件绑定保持。Release v0.5.25 为 latest，11项资产名称/大小/上传状态核对通过；server-v0.2.19 独立发布。
-- 0.5.23 加载指示器去掉 contained 有色圆形底，仅显示主题 primary 图案。4项相关浏览器（含6种启动配色）、完整类型/格式、Web/Electron构建、Android release/lint/JVM、Mac固定证书和正式包API冒烟、Windows构建/collector/portable通过。
-- 原 DayweaveHub 已升级 Server 0.2.19（PID32140，Session0），保留原 profile、hubId、7配对/密钥/令牌与全部任务/记录/目标 ID；桌面安装后中心PID不变。同步入口保持 Tailscale 优先、原 Sakura HTTPS 次之。
 - S4 独立快应用 0.2.3/code5 已发布安装，保持原圆形图标；GB 保持清醒桥已收到 ready/executed，实际振感仍待用户确认。当前 `watch/vela` 与共享协议是唯一实现，旧原型分支不覆盖它。
 - 网关源码已纳入 OMEN/ROG/Mac 三个独立 MCP/OAuth 命名空间及聚焦回归；本轮没有部署或重启网关，没有更改代理配置。
 - 2026-12-03 独立网关0.1.4维护：三机原生MCP仍分别18784/18785/18786，所有Gemini OAuth/发现及唯一canonical introspection路由直接到ROG18785。ROG共享OAuth库接替OMEN，已停OMEN服务验证ROG真实调用/登录正常。仅重启原网关进程，原SYSTEM任务/包装器与现场兼容路由保留；Mac原生服务尚待设备连通部署。未修改客户端版本、中心、代理或全局环境。
@@ -36,10 +25,9 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 
 # Active Work
 
-- 等待用户审阅0.5.26隔离界面后授权交付。协议4必须先中心、后全部客户端升级，保留原profile/配对/Task ID和记录；AI Decision0.1.61配套dates数组与start→from，Telegram附件读取由其仓库独立交付。当前不能对协议3生产中心写入多时段新字段。
+- AI Decision 生产仍为独立的 0.1.60。涉及 `dates` 数组或时段 `start`→`from` 的高级写入需配套 0.1.61，Telegram 附件读取由其仓库独立交付。
 - 等产品确认结束时段能否补勾、跨时段拖动是移动还是追加、复制是否带未保存草稿，以及保存中关闭的交互。
 
-- 手机和平板已安装并启动新版；实体原生界面/系统色切换、前后台与自然同步仍待正常使用验收。0.5.22已验证两台 Android 的系统动态色资源读取，以及Mac/Windows正式包的系统强调色与自定义配色。
 - `codex/behavior-rule-goals` 中倒计时到期提醒仍是待审阅功能，未并入；只纳入其中独立、安全且已验证的网关改动。`feat/watch-bridge` 的旧手表原型已被现行 S4 实现取代，保留历史分支，不恢复旧页面。
 - Windows Shale 网页采集的实际解锁桌面、Android 前后台/冷启动、跨设备自然同步与 S4 实体交互尚需正常使用验收。浏览器和编译检查不能替代这些结果。
 - 原中心整机重启恢复、长期日历订阅刷新和自然备份轮换仍按各运维日志继续核对，不重跑首次迁移/网关切换脚本。
@@ -50,7 +38,7 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 - `npm run check`；`npm test`；API 改动执行 `npm run api:docs` 并提交生成的 OpenAPI。
 - UI：`PLAYWRIGHT_BROWSERS_PATH="$PWD/.local/playwright" npm run test:e2e -- tests/e2e/goal-lifecycle.spec.ts tests/e2e/phone.spec.ts tests/e2e/desktop.spec.ts tests/e2e/material-expressive.spec.ts tests/e2e/goal-scripts.spec.ts`，按改动补充相关流程。
 - 运行 e2e 前停止已有预览服务器，交给 Playwright 启动新 Vite；旧服务器的模块实例会导致动态导入 store 报“数据尚未载入”。项目匹配的 Chromium 比系统 Chrome 更可靠。
-- Android 在 `android/` 内使用 `JAVA_HOME="$HOME/.local/share/mise/installs/java/zulu-21" ./gradlew :app:compileDebugJavaWithJavac :app:testDebugUnitTest --offline`。不切换全局 JDK。
+- Android 在 `android/` 内使用 `JAVA_HOME="$HOME/.local/share/mise/installs/java/zulu-21" ./gradlew :app:compileDebugJavaWithJavac :app:testDebugUnitTest --offline`。Mac 通过 `DAYWEAVE_JAVA_HOME="$HOME/.local/share/mise/installs/java/zulu-21" npm run dist:android -- --unsigned` 产出未签名 APK，交由 OMEN 使用原密钥签名。打包脚本在未设置 `DAYWEAVE_JAVA_HOME` 时优先选择 Android Studio 的 JBR 25，覆盖传入的 `JAVA_HOME`。
 - Rust：`cargo test --manifest-path native/collector/Cargo.toml --locked --workspace`；桌面交付前 `npm run build:collector`。
 - Server：`npm run bundle:server`、`npm run test:server`、`npm run dist:server`。先生成与源版本一致的包再测服务器；正式配置必须指向原 profile，使用原 DayweaveHub。
 - 客户端：`npm run build`，按平台 `npm run dist:mac` / `dist:win` / `dist:android`。无界面审阅后的明确交付授权前，不打包、发布、安装或推送触发构建 CI；源码提交使用 `[skip ci]`。不创建桌面快捷方式。
