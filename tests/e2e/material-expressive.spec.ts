@@ -226,3 +226,71 @@ test('startup loading has no colored container and follows cached default, custo
     }
   }
 });
+
+for (const [width, theme] of [
+  [320, 'light'],
+  [390, 'dark'],
+  [701, 'light'],
+  [1440, 'light'],
+] as const) {
+  test(`arrangement modes stay visible and remember separate views at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.setFixedTime(previewNow);
+    await page.addInitScript(
+      (state) => localStorage.setItem('dayweave.v1', JSON.stringify(state)),
+      materialPreviewState(theme),
+    );
+    await page.goto('/');
+    await page
+      .getByRole('button', { name: width <= 700 ? '手机安排' : '安排', exact: true })
+      .click();
+    const modes = page.getByRole('radiogroup', { name: '安排模式' });
+    const tasks = modes.getByRole('radio', { name: '待办' });
+    const events = modes.getByRole('radio', { name: '日程' });
+    const month = page.getByRole('tab', { name: '月视图' });
+    const week = page.getByRole('tab', { name: '周视图' });
+    await expect(tasks).toBeChecked();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(month).toHaveAttribute('aria-selected', 'true');
+    const loaded = await page.evaluate(async () => {
+      const faces = await document.fonts.load('500 14px "Roboto Flex"', '2026');
+      return faces.some((face) => face.status === 'loaded');
+    });
+    expect(loaded).toBe(true);
+    for (const label of [modes.getByText('待办'), modes.getByText('日程'), month, week]) {
+      await expect(label).toHaveCSS('font-size', '14px');
+      await expect(label).toHaveCSS('line-height', '20px');
+      await expect(label).toBeInViewport({ ratio: 1 });
+      const rect = (await label.boundingBox())!;
+      expect(rect.height).toBe(48);
+      expect(rect.width).toBeGreaterThanOrEqual(48);
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    const controls = page.locator('.arrangement-controls');
+    expect(await controls.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({
+      path: `.local/preview/arrangements/tasks-${width}-${theme}.png`,
+      animations: 'disabled',
+    });
+    await tasks.press('ArrowRight');
+    await expect(events).toBeChecked();
+    await expect(events).toBeFocused();
+    await expect(week).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: '日程安排' })).toBeVisible();
+    await page.screenshot({
+      path: `.local/preview/arrangements/modes-${width}-${theme}.png`,
+      animations: 'disabled',
+    });
+    await month.click();
+    await tasks.check();
+    await week.click();
+    await events.check();
+    await expect(month).toHaveAttribute('aria-selected', 'true');
+    await tasks.check();
+    await expect(week).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('region', { name: '待办安排' })).toBeVisible();
+  });
+}

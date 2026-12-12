@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { ConnectedChoice } from './ConnectedChoice';
 import { Modal } from './Modal';
 
 export function SeriesScope<T extends string>({
@@ -17,23 +17,7 @@ export function SeriesScope<T extends string>({
   return (
     <fieldset className="task-scope" aria-describedby={description ? id : undefined}>
       <legend>修改范围</legend>
-      <div className="m3-connected-buttons">
-        {options.map((option) => (
-          <label key={option.value}>
-            <input
-              type="radio"
-              name={id}
-              value={option.value}
-              checked={value === option.value}
-              onChange={() => onChange(option.value)}
-            />
-            <span>
-              {value === option.value && <Check size={18} aria-hidden />}
-              {option.label}
-            </span>
-          </label>
-        ))}
-      </div>
+      <ConnectedChoice label="修改范围" value={value} options={options} onChange={onChange} />
       {description && (
         <p className="field-hint" id={id}>
           {description}

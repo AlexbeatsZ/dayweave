@@ -237,8 +237,7 @@ test('permanent desktop navigation and shared pages fit widescreen, 16:10 and co
         path: path.join(screenshots, `goals-${viewport.width}x${viewport.height}.png`),
       });
     await navigate(page, '安排');
-    const switchToEvents = page.getByRole('button', { name: '切换到日程', exact: true });
-    if (await switchToEvents.isVisible()) await switchToEvents.click();
+    await page.getByRole('radio', { name: '日程', exact: true }).check();
     await expect(page.getByRole('region', { name: '日程安排', exact: true })).toBeVisible();
     await expect(page.locator('.arrangement-day-heading')).toHaveCount(
       viewport.width <= 700 ? 7 : 5,

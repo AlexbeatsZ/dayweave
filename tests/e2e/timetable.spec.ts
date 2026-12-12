@@ -249,7 +249,7 @@ test('mobile week swipes horizontally with a pinned ruler, uniform backgrounds a
   const card = page.getByRole('button', { name: '编辑日程 量子化学', exact: true });
   await expect(card).toHaveCSS('border-top-color', 'rgb(188, 100, 102)');
   await expect(card).toHaveCSS('background-color', canvas);
-  const change = page.getByRole('button', { name: '切换到待办', exact: true });
+  const change = page.getByRole('radio', { name: '待办', exact: true });
   expect((await change.boundingBox())!.x).toBeLessThan(
     (await page.getByRole('button', { name: '本周', exact: true }).boundingBox())!.x,
   );
@@ -257,7 +257,7 @@ test('mobile week swipes horizontally with a pinned ruler, uniform backgrounds a
   await page.getByRole('tab', { name: '周视图', exact: true }).click();
   await expect(page.getByRole('region', { name: '待办安排', exact: true })).toBeVisible();
   expect(await scroll.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
-  await page.getByRole('button', { name: '切换到日程', exact: true }).click();
+  await page.getByRole('radio', { name: '日程', exact: true }).click();
   await expect(card).toHaveCSS('border-top-color', 'rgb(188, 100, 102)');
   await page.locator('.phone-content').evaluate(async (node) => {
     await Promise.all(node.getAnimations().map((animation) => animation.finished));
@@ -458,7 +458,7 @@ test('task and event month/week modes stay independent and calendar publishing c
   const initial = await seed(page);
   await page.getByRole('tab', { name: '月视图', exact: true }).click();
   await expect(page.locator('.calendar-grid')).toBeVisible();
-  await page.getByRole('button', { name: '切换到待办', exact: true }).click();
+  await page.getByRole('radio', { name: '待办', exact: true }).click();
   await page.getByRole('tab', { name: '周视图', exact: true }).click();
   await page.locator('.arrangement-day-add').first().click();
   await page.getByLabel('新任务标题').fill('独立待办');
@@ -467,7 +467,7 @@ test('task and event month/week modes stay independent and calendar publishing c
   await expect(page.locator('.week-task')).toContainText('独立待办');
   await page.screenshot({ path: '.local/preview/arrangements/tasks-week-390.png' });
   await expect(page.locator('.arrangement-event')).toHaveCount(0);
-  await page.getByRole('button', { name: '切换到日程', exact: true }).click();
+  await page.getByRole('radio', { name: '日程', exact: true }).click();
   await expect(page.locator('.calendar-grid')).toBeVisible();
   await page.screenshot({ path: '.local/preview/arrangements/events-month-390.png' });
   await expect(page.locator('.week-task')).toHaveCount(0);
@@ -540,7 +540,7 @@ test('mouse week sorting follows manual order regardless of legacy task priority
     [first, second],
   );
   await page.setViewportSize({ width: 1440, height: 960 });
-  await page.getByRole('button', { name: '切换到待办', exact: true }).click();
+  await page.getByRole('radio', { name: '待办', exact: true }).click();
   await page.getByRole('tab', { name: '周视图', exact: true }).click();
   await expect(page.locator('.week-task').first()).toContainText('手动第一项');
   await expect(page.locator('.week-task small')).toHaveCount(0);
@@ -562,7 +562,7 @@ test('mouse week sorting follows manual order regardless of legacy task priority
   expect(saved.find((row: { id: string }) => row.id === first.id).priority).toBe(1);
   expect(saved.find((row: { id: string }) => row.id === second.id).priority).toBe(3);
   await page.reload();
-  await page.getByRole('button', { name: '切换到待办', exact: true }).click();
+  await page.getByRole('radio', { name: '待办', exact: true }).click();
   await page.getByRole('tab', { name: '周视图', exact: true }).click();
   await expect(page.locator('.week-task').first()).toContainText('移动到前面');
 });

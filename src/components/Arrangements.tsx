@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { Calendar } from './Calendar';
+import { ConnectedChoice } from './ConnectedChoice';
 import { EventComposer } from './EventComposer';
 import { IconAction } from './IconAction';
 import { Modal } from './Modal';
@@ -315,19 +316,18 @@ export function Arrangements({
           Number(b.pinned) - Number(a.pinned) ||
           a.order - b.order,
       );
-  const switchMode = (
-    <button
-      className="button small arrangement-mode-switch"
-      aria-label={`切换到${mode === 'task' ? '日程' : '待办'}`}
-      title={`当前${mode === 'task' ? '待办' : '日程'}`}
-      onClick={() => onModeChange(mode === 'task' ? 'event' : 'task')}
-    >
-      切换
-    </button>
-  );
   return (
     <section className="arrangements" aria-label={mode === 'task' ? '待办安排' : '日程安排'}>
       <div className="arrangement-controls">
+        <ConnectedChoice
+          label="安排模式"
+          options={[
+            { value: 'task', label: '待办' },
+            { value: 'event', label: '日程' },
+          ]}
+          value={mode}
+          onChange={onModeChange}
+        />
         <PhoneTabs
           tabs={[
             { id: 'month', label: '月视图' },
@@ -358,7 +358,6 @@ export function Arrangements({
       {imports.busy && <p role="status">正在读取课程…</p>}
       {view === 'month' ? (
         <Calendar
-          toolbarAction={switchMode}
           tasks={mode === 'task' ? data.tasks : []}
           events={mode === 'event' ? data.calendarEvents : undefined}
           timeZone={zone}
@@ -386,7 +385,6 @@ export function Arrangements({
               {week !== null && <span className="arrangement-teaching-week">第{week}周</span>}
             </h2>
             <div>
-              {switchMode}
               <button
                 type="button"
                 className="m3-action"
