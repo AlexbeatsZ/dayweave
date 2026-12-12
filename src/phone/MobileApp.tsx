@@ -196,7 +196,7 @@ export function MobileApp() {
           ),
         };
       })
-      .catch((error) => notice(String(error)));
+      .catch((error) => notice(errorText(error)));
   }
   const notice = (text: string) => setToast({ text });
   function navigate(next: View, panel?: RecordPage) {
@@ -278,7 +278,7 @@ export function MobileApp() {
           )
             setToast({ text: status.error });
         })
-        .catch((error) => setToast({ text: String(error) }));
+        .catch((error) => setToast({ text: errorText(error) }));
   }, [day, view, snapshot.loaded]);
   const changeTab = (id: string) => {
     if (showTaskTabs) navigate(id as View);
@@ -608,8 +608,8 @@ export function MobileApp() {
             ) : (
               <div className="phone-empty">
                 <CircleCheck size={35} />
-                <h2>{view === 'today' ? '这一天暂时没有安排' : '这里暂时没有任务'}</h2>
-                <p>点右下角 +，记下下一件事</p>
+                <h2>{view === 'today' ? '今天还没有待办' : '这里暂时没有待办'}</h2>
+                <p>新建一条待办，开始安排吧</p>
               </div>
             )}
             {completed.length > 0 && (
@@ -657,7 +657,7 @@ export function MobileApp() {
             onWindow={(through) => {
               void window.clearlist?.sync
                 ?.ensureTasks?.(through)
-                .catch((error) => notice(String(error)));
+                .catch((error) => notice(errorText(error)));
             }}
             onDrop={(id, date, from) => {
               const task = store.get().tasks.find((row) => row.id === id);
@@ -701,7 +701,7 @@ export function MobileApp() {
                   if (state.timelog.timer?.id !== timer.id) throw new Error('计时已变化');
                   return { ...state, timelog: toggleTimer(state.timelog, Date.now()) };
                 })
-                .catch((error) => notice(String(error)))
+                .catch((error) => notice(errorText(error)))
             }
           >
             {timer.runningSince === null ? <Play size={20} /> : <Pause size={20} />}

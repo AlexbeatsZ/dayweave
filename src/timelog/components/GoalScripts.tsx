@@ -70,10 +70,12 @@ export function GoalScripts({
   // still within the goal dialog so the module's scoped styles apply.
   const ref = useRef<HTMLFieldSetElement>(null);
   const [notice, setNotice] = useState('');
+  const [importError, setImportError] = useState('');
   // List parameters stay as typed ("a, b,") while editing; the goal stores the parsed list.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   async function importScript() {
     setNotice('');
+    setImportError('');
     try {
       const code = await pickText('.js,.mjs');
       if (code === null) return;
@@ -82,7 +84,7 @@ export function GoalScripts({
       setEditing({ code: code, script: undefined });
       setNotice(meta.name ? '' : '已读取脚本，请确认名称后保存');
     } catch (error) {
-      setNotice(error instanceof Error ? `无法导入：${error.message}` : String(error));
+      setImportError(error instanceof Error ? `无法导入：${error.message}` : String(error));
     }
   }
   return (
@@ -119,7 +121,16 @@ export function GoalScripts({
           </button>
         )}
       </div>
-      {notice && <p className="form-error">{notice}</p>}
+      {notice && (
+        <p className="form-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {importError && (
+        <p className="form-error" role="alert">
+          {importError}
+        </p>
+      )}
       {selected && error && <p className="form-error">脚本有错误：{error}</p>}
       {selected &&
         meta?.params.map((spec) => (
@@ -220,6 +231,7 @@ function ScriptEditor({
     script?.name ?? (initialCode === undefined ? scriptTemplates[0].name : ''),
   );
   const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [run, setRun] = useState<(ScriptRun & { meta?: ScriptMeta }) | 'running' | null>(null);
   const users = state.goals.filter(
     (goal) => goal.kind === 'script' && goal.scriptId === script?.id,
@@ -265,7 +277,11 @@ function ScriptEditor({
       setError(`有目标正在使用：${users.map((goal) => goal.name).join('、')}`);
       return;
     }
-    if (!window.confirm(`删除脚本「${script.name}」？`)) return;
+    setConfirmDelete(true);
+  }
+  async function confirmRemove() {
+    if (!script) return;
+    setConfirmDelete(false);
     const removed = await commit(
       (current) => removeGoalScript(current, script.id, script.updatedAt),
       '脚本已删除',
@@ -316,10 +332,8 @@ function ScriptEditor({
           />
         </label>
         <p className="muted">
-          export default async function judge(ctx) 返回 true / false / null 或{' '}
-          {'{ met, progress, note }'}
-          。用 ctx.records、ctx.usage、ctx.tasks、ctx.slots、ctx.classes 读取数据，接口见
-          docs/goal-scripts.md。保存后由同步中心统一计算并分发结果；试运行只用本机数据。
+          导出 judge(ctx) 函数，返回 true / false / null 或 {'{ met, progress, note }'}
+          。保存后将在同步时自动计算，试运行仅使用本机数据。
         </p>
         {run && (
           <section className="script-run" aria-live="polite">
@@ -378,6 +392,25 @@ function ScriptEditor({
           </button>
         </footer>
       </form>
+      {confirmDelete && script && (
+        <Dialog title="删除脚本" close={() => setConfirmDelete(false)}>
+          <div className="modal-confirm-body">
+            <p>确认删除脚本「{script.name}」？删除后无法恢复。</p>
+            <footer className="dialog-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setConfirmDelete(false)}
+              >
+                取消
+              </button>
+              <button type="button" className="button danger" onClick={() => void confirmRemove()}>
+                确认删除
+              </button>
+            </footer>
+          </div>
+        </Dialog>
+      )}
     </Dialog>
   );
 }

@@ -224,6 +224,9 @@
 .sync-settings details {
   margin: 14px 0;
 }
+.sync-disconnect-row {
+  margin-top: 16px;
+}
 .sync-conflicts {
   border: 1px solid var(--orange);
   padding: 12px;

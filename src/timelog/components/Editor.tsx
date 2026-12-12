@@ -561,9 +561,7 @@ export function Editor({
                     ))}
                   </datalist>
                 </label>
-                <p className="muted">
-                  周期内带这个标签的待办全部完成才算达成；没有这类待办时算未达成。
-                </p>
+                <p className="muted">周期内该标签下的待办全部完成即达成。</p>
               </>
             )}
             {goalKind === 'script' && (
@@ -580,9 +578,7 @@ export function Editor({
                 onParams={setScriptParams}
               />
             )}
-            {goalKind === 'manual' && (
-              <p className="muted">在目标卡片上勾选；AI 也可以代为勾选。</p>
-            )}
+            {goalKind === 'manual' && <p className="muted">在目标卡片上点击勾选即可。</p>}
             {goalKind === 'behaviorRule' ? (
               <>
                 <label>
@@ -607,10 +603,10 @@ export function Editor({
                     required
                   />
                 </label>
-                <p className="muted">每日回顾，结算后只可查看。</p>
+                <p className="muted">每日回顾，周期结束后自动统计。</p>
               </>
             ) : goalKind !== 'experience' ? (
-              <p className="muted">周期结束后才判定是否达成。</p>
+              <p className="muted">周期结束后自动判定。</p>
             ) : null}
           </>
         )}

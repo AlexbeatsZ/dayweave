@@ -60,7 +60,7 @@ export function localEndpoint(input: string): string {
     url.hash ||
     !/^\d+\.\d+\.\d+\.\d+$/.test(host)
   )
-    throw new Error('请输入局域网 IP 地址，例如 http://192.168.31.32:49732');
+    throw new Error('请输入局域网 IP 地址，例如 http://192.168.1.10:49732');
   const n = host.split('.').map(Number);
   if (
     n.some((x) => x > 255) ||

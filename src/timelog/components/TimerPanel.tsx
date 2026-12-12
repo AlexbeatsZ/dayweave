@@ -167,7 +167,7 @@ export function TimerPanel({
   async function savePreset(value: number, operation: 'add' | 'remove') {
     if (savingPreset) return;
     if (!Number.isInteger(value) || value < 1 || value > 10080) {
-      setError('请输入 1 至 10080 的整数分钟');
+      setError('请输入 1 至 10080 分钟（最多 7 天）');
       return;
     }
     const adding = operation === 'add';
@@ -431,11 +431,7 @@ export function TimerPanel({
       ) : (
         <div className="activity-library">
           <header className="activity-library-heading">
-            <div>
-              <h2>选择活动</h2>
-              <p className="activity-touch-hint">点按开始计时，长按编辑，按住后拖动排序</p>
-              <p className="activity-pointer-hint">点击开始计时，点击铅笔编辑，按住拖动排序</p>
-            </div>
+            <h2>选择活动</h2>
           </header>
           <div className="activity-groups">
             {(['positive', 'neutral', 'negative'] as const).map((nature) => {
@@ -545,9 +541,7 @@ export function TimerPanel({
                   不设结束（正计时）
                 </button>
               </div>
-              <p className="footnote">
-                晚于现在的结束时间会进入倒计时；早于现在会保存为已结束记录。时间按日程时区计算。
-              </p>
+              <p className="footnote">结束时间晚于现在将转为倒计时，早于现在则直接保存为记录。</p>
               {editorError}
               <div className="dialog-actions">
                 <button
@@ -604,7 +598,7 @@ export function TimerPanel({
           )}
           {editing === 'next' && (
             <div className="timer-next-activity">
-              <p className="section-note">选择下一项后，当前活动会记录并在同一时刻衔接下一项。</p>
+              <p className="section-note">选择后将保存当前计时并直接开始下一项。</p>
               {activityGrid((id) => {
                 const at = Date.now();
                 void commit(

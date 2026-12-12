@@ -64,9 +64,7 @@ export function GoalRules({
   return (
     <fieldset className="goal-rules">
       <legend>计入规则</legend>
-      <p className="muted">
-        满足任一规则的记录都计时。规则内：选中的活动任选其一（不选为任意活动），标签点一下为必须带上，再点一下为不能带。
-      </p>
+      <p className="muted">满足任一规则即计入；不选活动表示任意活动，点按标签切换包含或排除。</p>
       {rules.map((rule, index) => (
         <section className="goal-rule" key={index} aria-label={`规则 ${index + 1}`}>
           <header>
@@ -108,7 +106,7 @@ export function GoalRules({
                   >
                     <i style={{ background: activity.color }} />
                     {activity.name}
-                    {!activeActivity(activity) && '（历史）'}
+                    {!activeActivity(activity) && '（已停用）'}
                   </button>
                 );
               })}

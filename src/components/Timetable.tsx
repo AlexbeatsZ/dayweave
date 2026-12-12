@@ -30,17 +30,20 @@ export function NextClass({
   const current = occurrences.filter((e) => e.start <= clock && e.end > clock),
     next = occurrences.find((e) => e.start > clock) ?? null;
   const item = current[0] ?? next;
+  const sameZone = deviceZone() === data.schedule.timeZone;
   if (!item)
     return (
       <section className={`next-class ${compact ? 'compact' : ''}`}>
         <CalendarDays size={22} />
         <div>
-          <span className="eyebrow">日程 · {data.schedule.timeZone}</span>
+          <span className="eyebrow">
+            {sameZone ? '日程' : `日程 · ${zoneLabel(data.schedule.timeZone)}`}
+          </span>
           <h3>接下来没有日程</h3>
-          <p>添加日程或导入课程，就能在这里查看。</p>
+          <p>暂无即将开始的日程</p>
         </div>
         {onOpen && (
-          <button className="button" onClick={onOpen}>
+          <button type="button" className="button" onClick={onOpen}>
             打开日程
           </button>
         )}
@@ -51,10 +54,16 @@ export function NextClass({
   const minutes = Math.max(0, Math.ceil((target - clock) / 60000));
   const hours = Math.floor(minutes / 60),
     days = Math.floor(hours / 24);
+  const remHours = hours % 24,
+    remMinutes = minutes % 60;
   const remaining = days
-    ? `${days} 天 ${hours % 24} 小时`
+    ? remHours
+      ? `${days} 天 ${remHours} 小时`
+      : `${days} 天`
     : hours
-      ? `${hours} 小时 ${minutes % 60} 分`
+      ? remMinutes
+        ? `${hours} 小时 ${remMinutes} 分`
+        : `${hours} 小时`
       : `${minutes} 分钟`;
   return (
     <section
@@ -69,7 +78,8 @@ export function NextClass({
       </div>
       <div className="next-class-detail">
         <span className="eyebrow">
-          {zoneDateKey(item.start, data.schedule.timeZone)} · {data.schedule.timeZone}
+          {zoneDateKey(item.start, data.schedule.timeZone)}
+          {sameZone ? '' : ` · ${zoneLabel(data.schedule.timeZone)}`}
         </span>
         <h3>{item.name}</h3>
         <p>
@@ -77,12 +87,12 @@ export function NextClass({
             {zoneClock(item.start, data.schedule.timeZone)}–
             {zoneClock(item.end, data.schedule.timeZone)}
           </b>
-          <span> · {item.location || '未填写地点'}</span>
+          {item.location && <span> · {item.location}</span>}
         </p>
-        {deviceZone() !== data.schedule.timeZone && (
+        {!sameZone && (
           <p className="device-time">
             设备时间 {zoneDateKey(item.start, deviceZone())} {zoneClock(item.start, deviceZone())} ·{' '}
-            {deviceZone()}
+            {zoneLabel(deviceZone())}
           </p>
         )}
         {active && next && (
@@ -193,9 +203,7 @@ export function SemesterEditor({ close }: { close: () => void }) {
             ))}
           </datalist>
         </label>
-        <p className="field-hint">
-          周课程按这个时区上课。设备时区不改变上课时刻，已导入日历课程保留真实时刻。
-        </p>
+        <p className="field-hint">课程与日程按此时区显示，不受设备时区变化影响。</p>
         <label>
           桌面周表显示天数
           <select
@@ -208,9 +216,8 @@ export function SemesterEditor({ close }: { close: () => void }) {
             <option value="7">固定 7 天（周一至周日）</option>
           </select>
         </label>
-        <p className="field-hint">手机每屏显示 5 天，可左右滑动查看整周。</p>
         <label>
-          全校停课日期
+          停课日期
           <textarea
             name="holidays"
             rows={3}
@@ -223,7 +230,10 @@ export function SemesterEditor({ close }: { close: () => void }) {
             {error}
           </p>
         )}
-        <footer>
+        <footer className="dialog-actions">
+          <button className="button secondary" type="button" onClick={close} disabled={busy}>
+            取消
+          </button>
           <button className="button primary" type="submit" disabled={busy}>
             保存学期
           </button>
@@ -282,7 +292,7 @@ export function PeriodEditor({ close }: { close: () => void }) {
           }
         }}
       >
-        <p className="field-hint">设置各段节数与参考时间。日程按各自的时间段定位。</p>
+        <p className="field-hint">用于周视图左侧节次参考时间。</p>
         {sections.map((section) => (
           <fieldset className="period-section" key={section}>
             <legend>{sectionNames[section]}</legend>

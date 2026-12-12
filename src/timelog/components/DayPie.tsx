@@ -40,9 +40,13 @@ export function DayPie({ state, day }: { state: State; day: string }) {
   let angle = -Math.PI / 2;
   const point = (r: number, a: number) =>
     `${SIZE / 2 + r * Math.cos(a)} ${SIZE / 2 + r * Math.sin(a)}`;
+  const centerText =
+    total < 3600000
+      ? `${Math.max(1, Math.round(total / 60000))}分`
+      : `${Math.round((total / 3600000) * 10) / 10}时`;
   return (
     <figure className="day-pie" aria-label={`${day} 时间分布`}>
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE} role="img">
+      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width={SIZE} height={SIZE} aria-hidden="true">
         {slices.map((slice) => {
           const sweep = (slice.ms / total) * Math.PI * 2;
           const start = angle;
@@ -76,7 +80,7 @@ export function DayPie({ state, day }: { state: State; day: string }) {
           );
         })}
         <text x={SIZE / 2} y={SIZE / 2 + 4} textAnchor="middle" className="day-pie-total">
-          {Math.round((total / 3600000) * 10) / 10}h
+          {centerText}
         </text>
       </svg>
       <figcaption>

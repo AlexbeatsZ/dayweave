@@ -5,6 +5,7 @@ import { isMobileApp, pickText } from '../files';
 import { store } from '../store';
 import { confirmCourseImport, setFudanImportActive } from '../useFudanRefresh';
 import { usePhone } from '../phone/usePhone';
+import { zoneLabel } from '../timezone';
 import { Modal } from './Modal';
 
 export function useCourseImport(onImported: () => void) {
@@ -97,31 +98,34 @@ export function CourseImportDialog({ workflow }: { workflow: ReturnType<typeof u
   const phone = usePhone();
   const { preview, busy, error, confirm, cancel } = workflow;
   if (!preview) return null;
+  const items = [...preview.schedule.courses, ...preview.schedule.events];
+  const shown = items.slice(0, 8);
   return (
     <Modal title="预览导入课程" close={cancel} sheet={phone}>
       <div className="course-form timetable-form">
         <p>
           <b>{preview.summary}</b>
         </p>
-        <p>
+        <p className="field-hint">
           {preview.schedule.semesterStart} 起 · {preview.schedule.totalWeeks} 周 ·{' '}
-          {preview.schedule.timeZone}
+          {zoneLabel(preview.schedule.timeZone)}
         </p>
         {preview.warnings.map((warning) => (
-          <p key={warning}>{warning}</p>
+          <p className="form-notice" key={warning}>
+            {warning}
+          </p>
         ))}
         <ul>
-          {[...preview.schedule.courses, ...preview.schedule.events].slice(0, 8).map((item) => (
-            <li key={item.id}>
-              {item.name} · {item.location}
-            </li>
+          {shown.map((item) => (
+            <li key={item.id}>{[item.name, item.location].filter(Boolean).join(' · ')}</li>
           ))}
         </ul>
-        <p className="field-hint">合并课程，相同编号按更新时间更新。</p>
+        {items.length > shown.length && <p className="field-hint">等共 {items.length} 项</p>}
+        <p className="field-hint">导入将与现有课表合并，相同课程会自动更新。</p>
         {isMobileApp && preview.source?.kind === 'fudan' && (
           <p className="field-hint">
-            确认后在这台设备自动检查所选学期；网站课程随学校更新，手动添加的课程保留。可在课程操作 →
-            更多中关闭。
+            确认后将在这台设备自动更新所选学期，手动添加的课程会保留。可在「设置 →
+            日程」中随时关闭。
           </p>
         )}
         {error && (
@@ -129,11 +133,16 @@ export function CourseImportDialog({ workflow }: { workflow: ReturnType<typeof u
             {error}
           </p>
         )}
-        <footer>
-          <button className="button" disabled={busy} onClick={cancel}>
+        <footer className="dialog-actions">
+          <button type="button" className="button secondary" disabled={busy} onClick={cancel}>
             取消
           </button>
-          <button className="button primary" disabled={busy} onClick={() => void confirm()}>
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy}
+            onClick={() => void confirm()}
+          >
             合并导入
           </button>
         </footer>

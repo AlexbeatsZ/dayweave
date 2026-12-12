@@ -32,17 +32,19 @@ export function ScheduleSettings() {
             type="button"
             className="m3-action"
             disabled={imports.busy}
+            title="从复旦教务网站导入课程"
             onClick={() => void imports.receive(true)}
           >
-            网站导入（复旦教务）
+            复旦网站导入
           </button>
           <button
             type="button"
             className="m3-action"
             disabled={imports.busy}
+            title="支持 CSV、JSON、ICS 文件"
             onClick={() => void imports.receive()}
           >
-            文件导入（CSV / JSON / ICS）
+            文件导入
           </button>
           <button
             type="button"
@@ -57,7 +59,7 @@ export function ScheduleSettings() {
         {imports.busy && <p className="field-hint">正在读取课程…</p>}
         {fudan.source && (
           <>
-            <p className="field-hint">复旦课表自动更新 · {fudan.source.semesterId}</p>
+            <p className="field-hint">复旦课表自动更新已开启</p>
             {fudan.error && (
               <p className="form-error" role="alert">
                 {fudan.error}
@@ -115,12 +117,16 @@ export function ScheduleSettings() {
             导出原课表数据
           </button>
         </div>
-        <p className="field-hint">已迁移 {report.migratedEvents} 条课程日程，原课表数据保留。</p>
-        {warnings.map((warning) => (
-          <p className="field-hint" key={warning}>
-            {warning}
-          </p>
-        ))}
+        {warnings.length > 0 && (
+          <>
+            <p className="field-hint">以下旧数据需手动核对：</p>
+            {warnings.map((warning) => (
+              <p className="field-hint" key={warning}>
+                {warning}
+              </p>
+            ))}
+          </>
+        )}
       </section>
       {(error || imports.error) && (
         <p className="form-error" role="alert">

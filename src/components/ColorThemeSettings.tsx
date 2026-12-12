@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Check } from 'lucide-react';
 import type { AppState } from '../model';
 import { colorPattern, createPalette, defaultThemeColor } from '../material/palette';
 import { systemPaletteStatus } from '../theme';
@@ -65,7 +66,9 @@ export function ColorThemeSettings({
                 }}
                 onClick={() => void save({ themeColor: color })}
               >
-                {seed.toLowerCase() === color ? '✓' : ''}
+                {seed.toLowerCase() === color ? (
+                  <Check size={18} strokeWidth={2.5} aria-hidden="true" />
+                ) : null}
               </button>
             ))}
           </div>
@@ -80,7 +83,7 @@ export function ColorThemeSettings({
               />
             </label>
             <label>
-              十六进制颜色
+              颜色代码
               <input
                 key={seed}
                 aria-label="主题色代码"
@@ -90,7 +93,7 @@ export function ColorThemeSettings({
                 onBlur={(event) => {
                   const color = event.target.value.trim();
                   if (colorPattern.test(color)) void save({ themeColor: color.toLowerCase() });
-                  else setError('请输入 # 加六位十六进制颜色，例如 #6750a4。');
+                  else setError('请输入 # 开头的 6 位颜色代码，例如 #6750a4。');
                 }}
               />
             </label>

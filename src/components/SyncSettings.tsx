@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, RefreshCw, Wifi, Link, Unlink, Server } from 'lucide-react';
+import { Copy, RefreshCw, Link, Unlink, Server } from 'lucide-react';
 import type { Peer, SyncStatus } from '../sync/types';
 import { pairingLink, pendingPairingKey } from '../sync/invitation';
 
@@ -14,7 +14,8 @@ export function SyncSettings() {
     [endpoint, setEndpoint] = useState('');
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [copied, setCopied] = useState(false);
+    [copied, setCopied] = useState(false),
+    [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError('');
@@ -50,7 +51,7 @@ export function SyncSettings() {
           if (live) setStatus(value);
         })
         .catch((e) => {
-          if (live) setError(String(e));
+          if (live) setError(e instanceof Error ? e.message : String(e));
         });
     update();
     const timer = setInterval(update, 2500);
@@ -59,11 +60,11 @@ export function SyncSettings() {
       clearInterval(timer);
     };
   }, [bridge]);
+  const inlineSyncError = Boolean(status?.mode === 'client' && !status.connected && status.error);
+  const bannerError = error || (!inlineSyncError ? status?.error : '');
   return (
     <section className="settings-section sync-settings">
-      <h3>
-        <Wifi size={17} /> 设备同步
-      </h3>
+      <h3>设备同步</h3>
       {!bridge ? (
         <p>设备同步在 Windows、macOS 和 Android 应用中可用。</p>
       ) : (
@@ -112,8 +113,11 @@ export function SyncSettings() {
           )}
           {status?.mode === 'hub' ? (
             <>
-              <p className="field-hint">{status.addresses?.join(' · ')}</p>
+              {!!status.addresses?.length && (
+                <p className="field-hint">监听地址：{status.addresses.join(' · ')}</p>
+              )}
               <button
+                type="button"
                 className="m3-action m3-action-filled"
                 disabled={busy}
                 onClick={() =>
@@ -124,7 +128,7 @@ export function SyncSettings() {
                 }
               >
                 <Link aria-hidden="true" />
-                生成 5 分钟配对邀请
+                生成配对邀请
               </button>
               {generated && (
                 <div className="pairing-invitation">
@@ -133,6 +137,7 @@ export function SyncSettings() {
                     <textarea readOnly value={generated} />
                   </label>
                   <button
+                    type="button"
                     className="m3-action"
                     onClick={() =>
                       void run(async () => {
@@ -144,15 +149,14 @@ export function SyncSettings() {
                     <Copy aria-hidden="true" />
                     {copied ? '已复制' : '复制邀请'}
                   </button>
-                  <p className="field-hint">
-                    邀请包含配对密钥，仅发给自己的设备。每个邀请只能使用一次。
-                  </p>
+                  <p className="field-hint">仅限本人设备使用，5 分钟内单次有效。</p>
                 </div>
               )}
               {status.peers?.map((peer) => (
                 <div className="sync-peer" key={peer.id}>
                   <span>{peer.name}</span>
                   <button
+                    type="button"
                     className="m3-action m3-action-danger"
                     disabled={busy}
                     onClick={() => void run(() => bridge.revoke!(peer.id))}
@@ -164,7 +168,9 @@ export function SyncSettings() {
             </>
           ) : status?.mode === 'client' ? (
             <>
-              <p className="field-hint">{status.activeEndpoint ?? status.endpoint}</p>
+              {(status.activeEndpoint ?? status.endpoint) && (
+                <p className="field-hint">当前地址：{status.activeEndpoint ?? status.endpoint}</p>
+              )}
               {bridge.setEndpoint && (
                 <details
                   onToggle={(event) => {
@@ -174,16 +180,17 @@ export function SyncSettings() {
                 >
                   <summary>更换同步地址（保留配对）</summary>
                   <label>
-                    同步中心地址（每行一个，按顺序回退）
+                    同步中心地址（每行一个，按顺序尝试）
                     <textarea
                       aria-label="新的同步中心地址"
                       rows={3}
-                      placeholder={'192.168.31.32:49732\nhttps://sync.example.com/dayweave'}
+                      placeholder={'192.168.1.10:49732\nhttps://sync.example.com'}
                       value={endpoint}
                       onChange={(event) => setEndpoint(event.target.value)}
                     />
                   </label>
                   <button
+                    type="button"
                     className="m3-action m3-action-filled"
                     disabled={busy || !endpoint.trim()}
                     onClick={() =>
@@ -195,26 +202,25 @@ export function SyncSettings() {
                   >
                     保存地址并同步
                   </button>
-                  <p className="field-hint">
-                    每次从第一行开始尝试，失败后再试下一行。仅填写同一中心的地址，保留配对和待同步数据。
-                  </p>
+                  <p className="field-hint">按顺序连接同一同步中心，不影响现有配对与数据。</p>
                 </details>
               )}
-              <button
-                className="m3-action"
-                disabled={busy}
-                onClick={() => void run(() => bridge.now())}
-              >
-                <RefreshCw aria-hidden="true" />
-                立即同步
-              </button>
-              <p className="field-hint">
-                手机和平板在应用打开时自动同步。系统在后台冻结应用时，会在下次打开后补齐；计时时长照常由开始时间恢复。
-              </p>
+              <div className="data-actions">
+                <button
+                  type="button"
+                  className="m3-action"
+                  disabled={busy}
+                  onClick={() => void run(() => bridge.now())}
+                >
+                  <RefreshCw aria-hidden="true" />
+                  立即同步
+                </button>
+              </div>
             </>
           ) : (
             <>
               <button
+                type="button"
                 className="m3-action"
                 disabled={busy}
                 onClick={() => void run(async () => setPeers(await bridge.discover()))}
@@ -224,6 +230,7 @@ export function SyncSettings() {
               </button>
               {peers.map((peer) => (
                 <button
+                  type="button"
                   className={`sync-found ${endpoint === peer.endpoint ? 'selected' : ''}`}
                   key={peer.endpoint}
                   onClick={() => setEndpoint(peer.endpoint)}
@@ -246,15 +253,16 @@ export function SyncSettings() {
                 />
               </label>
               <label>
-                ROG 配对邀请
+                配对邀请
                 <textarea
                   aria-label="配对邀请"
-                  placeholder="粘贴在 ROG 生成的配对邀请"
+                  placeholder="粘贴同步中心生成的配对邀请"
                   value={invitation}
                   onChange={(e) => setInvitation(e.target.value)}
                 />
               </label>
               <button
+                type="button"
                 className="m3-action m3-action-filled"
                 disabled={busy || !invitation.trim()}
                 onClick={() =>
@@ -271,9 +279,10 @@ export function SyncSettings() {
                 <details>
                   <summary>将本机作为同步中心</summary>
                   <p className="field-hint">
-                    只需在常在线的 ROG 开启一次。其他电脑使用上方配对入口。
+                    仅需在一台常在线的设备上开启一次，其他设备通过上方配对连接。
                   </p>
                   <button
+                    type="button"
                     className="m3-action"
                     disabled={busy}
                     onClick={() => void run(() => bridge.enableHub!())}
@@ -286,18 +295,46 @@ export function SyncSettings() {
             </>
           )}
           {status && status.mode !== 'off' && (
-            <button
-              className="m3-action m3-action-danger"
-              disabled={busy}
-              onClick={() => void run(() => bridge.disconnect())}
-            >
-              <Unlink aria-hidden="true" />
-              {status.mode === 'hub' ? '关闭同步中心' : '断开同步（保留本机数据）'}
-            </button>
+            <div className="data-actions sync-disconnect-row">
+              {confirmDisconnect ? (
+                <>
+                  <button
+                    type="button"
+                    className="m3-action"
+                    disabled={busy}
+                    onClick={() => setConfirmDisconnect(false)}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="m3-action m3-action-danger"
+                    disabled={busy}
+                    onClick={() => {
+                      setConfirmDisconnect(false);
+                      void run(() => bridge.disconnect());
+                    }}
+                  >
+                    <Unlink aria-hidden="true" />
+                    {status.mode === 'hub' ? '确认关闭同步中心' : '确认断开同步'}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="m3-action m3-action-danger"
+                  disabled={busy}
+                  onClick={() => setConfirmDisconnect(true)}
+                >
+                  <Unlink aria-hidden="true" />
+                  {status.mode === 'hub' ? '关闭同步中心' : '断开同步'}
+                </button>
+              )}
+            </div>
           )}
-          {(error || status?.error) && (
-            <p role="alert" className="error">
-              {error || status?.error}
+          {bannerError && (
+            <p role="alert" className="form-error">
+              {bannerError}
             </p>
           )}
         </>

@@ -346,7 +346,7 @@
   }
   .desktop-shell .timelog-module .goal-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-    align-items: start;
+    align-items: stretch;
   }
   .desktop-shell .goal-groups > .section-note,
   .desktop-shell .goal-groups > .empty-state {

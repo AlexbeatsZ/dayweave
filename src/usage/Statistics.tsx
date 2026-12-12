@@ -44,7 +44,7 @@ export function RecordStatistics({
   );
   return (
     <div className="usage-statistics">
-      <div className="phone-segments" aria-label="记录统计来源">
+      <div className="phone-segments" role="group" aria-label="记录统计来源">
         {(['manual', 'automatic', 'compare', 'goals'] as const).map((value) => (
           <button
             type="button"
@@ -98,7 +98,9 @@ export function RecordStatistics({
           {result.loading ? (
             <p role="status">正在计算…</p>
           ) : result.error ? (
-            <p role="alert">{result.error}</p>
+            <p className="form-error" role="alert">
+              {result.error}
+            </p>
           ) : (
             <>
               <section className="phone-analysis-card">
@@ -106,7 +108,7 @@ export function RecordStatistics({
                 <div className="phone-summary-grid">
                   <div>
                     <strong>{formatDuration(summary.active)}</strong>
-                    <span>时间覆盖（去重）</span>
+                    <span>活跃总时长</span>
                   </div>
                   <div>
                     <strong>{formatDuration(summary.deviceTime)}</strong>
@@ -121,11 +123,11 @@ export function RecordStatistics({
               {mode === 'compare' && (
                 <section className="phone-analysis-card">
                   <h2>手动与自动对照</h2>
-                  <p>
-                    手动记录 {formatDuration(stats(state, range).tracked)} / 设备观察覆盖{' '}
+                  <p className="usage-compare-summary">
+                    手动记录 {formatDuration(stats(state, range).tracked)} · 自动记录{' '}
                     {formatDuration(summary.active)}
                   </p>
-                  <button type="button" onClick={() => onTimeline(date)}>
+                  <button type="button" className="text-button" onClick={() => onTimeline(date)}>
                     查看当天时间线
                   </button>
                 </section>
@@ -137,7 +139,7 @@ export function RecordStatistics({
                       {
                         devices: '按设备',
                         apps: '应用使用',
-                        categories: '来源分类',
+                        categories: '应用分类',
                         websites: '网站访问',
                       }[key]
                     }
@@ -155,7 +157,7 @@ export function RecordStatistics({
                       </div>
                     ))
                   ) : (
-                    <p>暂无记录</p>
+                    <p className="usage-empty">暂无记录</p>
                   )}
                 </section>
               ))}

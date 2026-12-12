@@ -227,9 +227,6 @@ export function PhoneSidebar({
               </SidebarGroup>
             </>
           )}
-          {kind === 'other' && (
-            <p className="phone-sidebar-empty">管理外观、日程时区与设备同步。</p>
-          )}
         </div>
         <footer className="phone-sidebar-footer">
           <button className="phone-sidebar-link" onClick={() => navigate(onSettings)}>
@@ -260,18 +257,26 @@ export function PhoneSidebar({
       {activity && (
         <Modal title="删除活动" close={() => setDeleteId(null)} sheet={!persistent}>
           <div className="phone-sidebar-form">
-            <p>删除“{activity.name}”？该活动将从选择列表移除，关联目标会一并删除，历史记录保留。</p>
+            <p>
+              删除「{activity.name}」？该活动将从选择列表移除，关联目标会一并删除，历史记录保留。
+            </p>
             {error && (
               <p role="alert" className="form-error">
                 {error}
               </p>
             )}
-            <footer>
-              <button className="secondary" onClick={() => setDeleteId(null)} disabled={busy}>
+            <footer className="dialog-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setDeleteId(null)}
+                disabled={busy}
+              >
                 取消
               </button>
               <button
-                className="button primary"
+                type="button"
+                className="button danger"
                 onClick={() => void removeActivity()}
                 disabled={busy}
               >
@@ -401,7 +406,7 @@ function TagDialog({ action, close }: { action: TagAction; close: () => void }) 
       <form className="phone-sidebar-form" onSubmit={(event) => void save(event)}>
         {action.remove ? (
           <p>
-            将从全部{isTask ? '待办' : '记录与计时'}中删除“#{action.remove}”，内容本身保留。
+            将从全部{isTask ? '待办' : '记录与计时'}中删除「#{action.remove}」，内容本身保留。
           </p>
         ) : (
           <>
@@ -419,7 +424,6 @@ function TagDialog({ action, close }: { action: TagAction; close: () => void }) 
               />
             </label>
             <ColorPicker value={color} onChange={setColor} label="标签颜色" />
-            <p className="muted">标签与颜色会随设备同步；可在任务或活动计时中使用。</p>
           </>
         )}
         {error && (
@@ -427,11 +431,15 @@ function TagDialog({ action, close }: { action: TagAction; close: () => void }) 
             {error}
           </p>
         )}
-        <footer>
-          <button className="secondary" type="button" disabled={saving} onClick={close}>
+        <footer className="dialog-actions">
+          <button className="button secondary" type="button" disabled={saving} onClick={close}>
             取消
           </button>
-          <button className="button primary" type="submit" disabled={saving || !tag.trim()}>
+          <button
+            className={`button ${action.remove ? 'danger' : 'primary'}`}
+            type="submit"
+            disabled={saving || !tag.trim()}
+          >
             {saving
               ? '保存中…'
               : action.remove

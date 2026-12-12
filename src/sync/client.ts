@@ -223,7 +223,7 @@ export class SyncClient {
         value.expires < Date.now() ||
         value.key.length !== 43
       )
-        throw new Error('配对邀请无效或已过期，请在 ROG 生成新邀请。');
+        throw new Error('配对邀请无效或已过期，请在同步中心重新生成。');
       const candidates = syncEndpoints(endpoint?.trim() || value.endpoints);
       const paired = await this.request(
         '/pair',

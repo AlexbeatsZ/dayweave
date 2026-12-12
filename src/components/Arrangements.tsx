@@ -290,7 +290,9 @@ export function Arrangements({
   );
   const week = semesterKnown ? teachingWeek(data.schedule, monday) : null;
   const ensure = (through: string) => {
-    void window.clearlist?.sync?.ensureTasks?.(through).catch((cause) => setError(String(cause)));
+    void window.clearlist?.sync
+      ?.ensureTasks?.(through)
+      .catch((cause) => setError(cause instanceof Error ? cause.message : String(cause)));
   };
   useEffect(() => {
     if (view === 'week') ensure(shiftDay(monday, 6));
@@ -440,7 +442,9 @@ export function Arrangements({
                                   target,
                                 );
                               })
-                              .catch((cause) => setError(String(cause)));
+                              .catch((cause) =>
+                                setError(cause instanceof Error ? cause.message : String(cause)),
+                              );
                           }}
                         />
                       ))}

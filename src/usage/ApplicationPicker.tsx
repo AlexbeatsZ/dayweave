@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppWindow, Search } from 'lucide-react';
 import { Modal } from '../components/Modal';
+import { usePhone } from '../phone/usePhone';
 import { usageBridge } from './client';
 import type { UsageApplication } from './domain';
 
@@ -13,6 +14,7 @@ export function ApplicationPicker({
   close: () => void;
   onSave: (values: string[]) => void;
 }) {
+  const phone = usePhone();
   const [applications, setApplications] = useState<UsageApplication[]>([]);
   const [draft, setDraft] = useState(selected);
   const [search, setSearch] = useState('');
@@ -28,7 +30,7 @@ export function ApplicationPicker({
         if (active) setApplications(values);
       })
       .catch((error) => {
-        if (active) setError(String(error));
+        if (active) setError(error instanceof Error ? error.message : String(error));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -52,7 +54,7 @@ export function ApplicationPicker({
         left.name.localeCompare(right.name, 'zh-CN') || left.id.localeCompare(right.id),
     );
   return (
-    <Modal title="忽略应用" close={close} sheet>
+    <Modal title="忽略应用" close={close} sheet={phone}>
       <div className="usage-app-picker">
         <label className="usage-app-search">
           <Search size={18} />
@@ -64,7 +66,7 @@ export function ApplicationPicker({
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
-        <div className="phone-segments" aria-label="应用范围">
+        <div className="phone-segments" role="group" aria-label="应用范围">
           <button type="button" aria-pressed={!onlySelected} onClick={() => setOnlySelected(false)}>
             全部应用
           </button>
@@ -74,8 +76,16 @@ export function ApplicationPicker({
         </div>
         <div className="usage-app-list">
           {loading && <p role="status">正在读取应用…</p>}
-          {error && <p role="alert">{error}</p>}
-          {!loading && !rows.length && <p className="usage-empty">暂无应用</p>}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          {!loading && !rows.length && (
+            <p className="usage-empty">
+              {search.trim() ? '未找到匹配的应用' : onlySelected ? '尚未忽略任何应用' : '暂无应用'}
+            </p>
+          )}
           {rows.map((application) => {
             const checked = draft.some((rule) => matches(application, rule));
             return (

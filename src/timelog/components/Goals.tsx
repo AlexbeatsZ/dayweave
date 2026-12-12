@@ -141,7 +141,7 @@ function statusText(
 ) {
   if (goal.kind === 'script') {
     if (outcome?.error) return `脚本出错：${outcome.error}`;
-    if (!outcome) return '等待同步中心判定';
+    if (!outcome) return '等待判定';
     const verdict = status.settled
       ? status.met === null
         ? '无法判定'
@@ -171,7 +171,7 @@ function statusText(
   }
   if (!staged)
     return status.progress >= goal.minutes
-      ? '已到目标，周期结束后结算'
+      ? '已达标'
       : `还需 ${gapText(goal.minutes - status.progress)}`;
   const next = [...goal.stages!, goal.minutes].find((value) => value > status.progress);
   return next === undefined

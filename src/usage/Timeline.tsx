@@ -10,6 +10,11 @@ import { useTimelineViewport } from './useTimelineViewport';
 import './usage.css';
 
 export type TimelineMode = 'manual' | 'automatic' | 'compare';
+const sourceNames: Record<string, string> = {
+  dayweave: '时织',
+  activitywatch: 'ActivityWatch',
+  'work-review': 'Work Review',
+};
 export function UsageToolbar({
   mode,
   setMode,
@@ -19,7 +24,7 @@ export function UsageToolbar({
 }) {
   return (
     <div className="usage-toolbar">
-      <div className="phone-segments" aria-label="时间线视图">
+      <div className="phone-segments" role="group" aria-label="时间线视图">
         {(['manual', 'automatic', 'compare'] as const).map((value) => (
           <button
             type="button"
@@ -215,7 +220,11 @@ export function AlignedUsageTimeline({
   return (
     <div className="usage-day">
       {result.loading && <p role="status">正在载入自动记录…</p>}
-      {result.error && <p role="alert">{result.error}</p>}
+      {result.error && (
+        <p className="form-error" role="alert">
+          {result.error}
+        </p>
+      )}
       {!result.loading && !result.error && !axis.height && <p className="usage-empty">暂无记录</p>}
       {axis.height > 0 && (
         <div className="usage-frame" role="region" aria-label={`${day} 记录对照`}>
@@ -257,26 +266,37 @@ export function AlignedUsageTimeline({
         <Modal close={() => setSelected(undefined)} title="自动记录详情">
           <div className="usage-detail">
             <h3>{selected.label}</h3>
-            <p>
-              {selected.event!.deviceName} · {selected.event!.source}
+            <p className="usage-detail-meta">
+              {[
+                selected.event!.deviceName,
+                selected.event!.source !== 'dayweave'
+                  ? (sourceNames[selected.event!.source] ?? selected.event!.source)
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
-            <p>
+            <p className="usage-detail-time">
               {formatTime(selected.start)}–{formatTime(selected.end)} ·{' '}
               {formatDuration(selected.end - selected.start)}
             </p>
-            {selected.event!.kind === 'app' && (
-              <p>
-                {selected.event!.inputState === 'active'
-                  ? '输入活跃'
-                  : selected.event!.inputState === 'idle'
-                    ? '无输入'
-                    : '输入状态未知'}
-              </p>
-            )}
-            {selected.detail && <p>{selected.detail}</p>}
-            <button type="button" onClick={() => setSelected(undefined)}>
-              关闭
-            </button>
+            {selected.event!.kind === 'app' &&
+              (selected.event!.inputState === 'active' ||
+                selected.event!.inputState === 'idle') && (
+                <p className="usage-detail-meta">
+                  {selected.event!.inputState === 'active' ? '活跃使用' : '停留前台'}
+                </p>
+              )}
+            {selected.detail && <p className="usage-detail-text">{selected.detail}</p>}
+            <footer className="dialog-actions">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => setSelected(undefined)}
+              >
+                关闭
+              </button>
+            </footer>
           </div>
         </Modal>
       )}

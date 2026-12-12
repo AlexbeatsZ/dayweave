@@ -158,12 +158,12 @@ dialog.settings-modal::backdrop {
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: var(--input);
+  background-color: var(--input);
   color: var(--text);
   font: inherit;
 }
 
-.settings-modal .usage-setting-row input[type='checkbox'] {
+.settings-modal .usage-setting-row input[type='checkbox']:not(.m3-switch) {
   flex: none;
   width: 18px;
   height: 18px;
@@ -279,11 +279,19 @@ dialog.settings-modal::backdrop {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
+  color: var(--muted);
 }
 
-.settings-modal .calendar-feed-switch input {
+.settings-modal .calendar-feed-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.settings-modal .calendar-feed-switch input:not(.m3-switch) {
   width: 18px;
   height: 18px;
   margin: 0;

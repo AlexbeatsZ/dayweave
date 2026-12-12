@@ -4,11 +4,11 @@ import { store, useStore } from '../store';
 import {
   eventTypes,
   feedLink,
-  feedReminderMinutes,
   legacyFeedName,
   type CalendarFeed,
   type EventType,
 } from '../event-model';
+import { Modal } from './Modal';
 
 const newToken = () => (crypto.randomUUID() + crypto.randomUUID()).replaceAll('-', '');
 
@@ -75,11 +75,7 @@ export function CalendarFeedSettings() {
       >
         <Plus aria-hidden="true" /> 新建订阅
       </button>
-      <p className="field-hint">
-        在 Google「通过网址添加」、Outlook「从 Web 订阅」或
-        Apple「新建日历订阅」粘贴链接。每条日程在开始前 {feedReminderMinutes.join(' 分钟和 ')}{' '}
-        分钟提醒；学习休息参考时段到点提醒。外部日历可能使用自己的通知设置。
-      </p>
+      <p className="field-hint">复制链接后，可在 Google、Apple 或 Outlook 日历中通过网址订阅。</p>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -105,9 +101,11 @@ function FeedRow({
   const [name, setName] = useState(feed.name);
   const [base, setBase] = useState(feed.baseUrl ?? fallbackBase);
   const [copied, setCopied] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'reset' | 'delete' | null>(null);
   useEffect(() => setName(feed.name), [feed.name]);
   useEffect(() => setBase(feed.baseUrl ?? fallbackBase), [feed.baseUrl, fallbackBase]);
   const link = base ? feedLink(feed, base) : '';
+  const content = feed.content ?? 'events';
   const toggleType = (type: EventType) =>
     patch({
       types: feed.types.includes(type)
@@ -128,104 +126,136 @@ function FeedRow({
           }}
         />
         <label className="calendar-feed-switch">
+          <span>启用</span>
           <input
             type="checkbox"
+            role="switch"
+            className="m3-switch"
             aria-label={`启用 ${feed.name}`}
             checked={feed.enabled}
             onChange={(event) => void patch({ enabled: event.target.checked })}
           />
-          启用
         </label>
       </div>
-      <label>
+      <label className="calendar-feed-field">
         订阅内容
         <select
           aria-label="订阅内容"
-          value={feed.content ?? 'events'}
+          value={content}
           onChange={(event) =>
             void patch({ content: event.target.value as 'events' | 'reference' | 'combined' })
           }
         >
           <option value="events">实际日程</option>
-          <option value="reference">学习休息参考（完整时段）</option>
-          <option value="combined">实际日程与参考背景</option>
+          <option value="reference">学习休息参考</option>
+          <option value="combined">实际日程与参考时段</option>
         </select>
       </label>
-      <div className="calendar-feed-types" role="group" aria-label="包含的日程类型">
-        <button
-          type="button"
-          aria-pressed={!feed.types.length}
-          onClick={() => void patch({ types: [] })}
-        >
-          全部
-        </button>
-        {(Object.keys(eventTypes) as EventType[]).map((type) => (
+      {content !== 'reference' && (
+        <div className="calendar-feed-types" role="group" aria-label="包含的日程类型">
           <button
             type="button"
-            key={type}
-            aria-pressed={feed.types.includes(type)}
-            onClick={() => void toggleType(type)}
+            aria-pressed={!feed.types.length}
+            onClick={() => void patch({ types: [] })}
           >
-            {eventTypes[type]}
+            全部
           </button>
-        ))}
-      </div>
-      <input
-        aria-label="中心地址"
-        value={base}
-        placeholder="https://你的数据中心/dayweave"
-        onChange={(event) => setBase(event.target.value.trim())}
-        onBlur={() => {
-          const value = base.replace(/\/$/, '');
-          if (value && value !== feed.baseUrl) void patch({ baseUrl: value });
-        }}
-      />
-      <div className="calendar-feed-link">
+          {(Object.keys(eventTypes) as EventType[]).map((type) => (
+            <button
+              type="button"
+              key={type}
+              aria-pressed={feed.types.includes(type)}
+              onClick={() => void toggleType(type)}
+            >
+              {eventTypes[type]}
+            </button>
+          ))}
+        </div>
+      )}
+      <label className="calendar-feed-field">
+        同步中心地址
         <input
-          aria-label="订阅链接"
-          value={link}
-          readOnly
-          placeholder="填写中心地址后生成链接"
-          onFocus={(event) => event.currentTarget.select()}
-        />
-        <button
-          type="button"
-          className="m3-action calendar-feed-copy"
-          disabled={!link || !feed.enabled}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(link);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            } catch {
-              onError('无法写入剪贴板，请选中链接后复制');
-            }
+          aria-label="中心地址"
+          value={base}
+          placeholder="https://sync.example.com"
+          onChange={(event) => setBase(event.target.value.trim())}
+          onBlur={() => {
+            const value = base.replace(/\/$/, '');
+            if (value && value !== feed.baseUrl) void patch({ baseUrl: value });
           }}
-        >
-          <Copy aria-hidden="true" /> {copied ? '已复制' : '复制'}
-        </button>
+        />
+      </label>
+      <div className="calendar-feed-field">
+        <span>订阅链接</span>
+        <div className="calendar-feed-link">
+          <input
+            aria-label="订阅链接"
+            value={link}
+            readOnly
+            placeholder="填写中心地址后生成链接"
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <button
+            type="button"
+            className="m3-action calendar-feed-copy"
+            disabled={!link || !feed.enabled}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(link);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              } catch {
+                onError('复制失败，请手动选中链接复制');
+              }
+            }}
+          >
+            <Copy aria-hidden="true" /> {copied ? '已复制' : '复制'}
+          </button>
+        </div>
       </div>
       <div className="calendar-feed-actions">
-        <button
-          type="button"
-          className="m3-action"
-          onClick={() => {
-            if (window.confirm(`重置后「${feed.name}」原链接失效，需要在外部日历中重新订阅。`))
-              void patch({ token: newToken() });
-          }}
-        >
+        <button type="button" className="m3-action" onClick={() => setConfirmAction('reset')}>
           <RefreshCw aria-hidden="true" /> 重置链接
         </button>
         <button
           type="button"
           className="m3-action m3-action-danger"
-          onClick={() => {
-            if (window.confirm(`删除「${feed.name}」后外部日历将无法再读取它。`)) void remove();
-          }}
+          onClick={() => setConfirmAction('delete')}
         >
           <Trash2 aria-hidden="true" /> 删除
         </button>
       </div>
+      {confirmAction && (
+        <Modal
+          title={confirmAction === 'reset' ? '重置订阅链接' : '删除日历订阅'}
+          close={() => setConfirmAction(null)}
+        >
+          <div className="modal-confirm-body">
+            <p>
+              {confirmAction === 'reset'
+                ? `重置后「${feed.name}」的原链接将立即失效，需在外部日历重新订阅。`
+                : `删除「${feed.name}」后，外部日历将无法继续同步此订阅。`}
+            </p>
+            <footer className="dialog-actions">
+              <button type="button" className="m3-action" onClick={() => setConfirmAction(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className={`m3-action m3-action-${confirmAction === 'delete' ? 'danger' : 'filled'}`}
+                onClick={() => {
+                  const action = confirmAction;
+                  setConfirmAction(null);
+                  if (action === 'reset') void patch({ token: newToken() });
+                  else void remove();
+                }}
+              >
+                {confirmAction === 'reset' ? '确认重置' : '确认删除'}
+              </button>
+            </footer>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

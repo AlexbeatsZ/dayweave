@@ -2,6 +2,7 @@ import { planGroupPresets } from '../plan-groups';
 import { useState } from 'react';
 import { deletePlanGroup, newPlanGroup, now, type PlanGroup } from '../model';
 import { store } from '../store';
+import { usePhone } from '../phone/usePhone';
 import { Modal } from './Modal';
 
 /** Create or edit one time slot (section) of a day's plan, such as "午饭前" or "开会前". */
@@ -17,6 +18,7 @@ export function PlanGroupModal({
   /** `created` is the new slot when one was created, so a caller can select it. */
   onSaved: (message: string, created?: PlanGroup) => void;
 }) {
+  const phone = usePhone();
   const [title, setTitle] = useState(group?.title ?? '');
   const [minutes, setMinutes] = useState(group?.minutes?.toString() ?? '');
   const [from, setFrom] = useState(group?.from ?? '');
@@ -51,9 +53,14 @@ export function PlanGroupModal({
     note: note.trim(),
   });
   return (
-    <Modal title={group ? '编辑时段' : '新的时段'} close={onClose}>
+    <Modal
+      title={group ? '编辑时段' : '新的时段'}
+      close={onClose}
+      sheet={phone}
+      className="editor-dialog"
+    >
       <form
-        className="modal-body"
+        className="editor"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!title.trim()) return;
@@ -68,7 +75,7 @@ export function PlanGroupModal({
                 }
                 const latest = s.planGroups.find((row) => row.id === group.id);
                 if (!latest || latest.deletedAt || latest.updatedAt !== group.updatedAt)
-                  throw new Error('时段已在其他位置修改，请重新打开。');
+                  throw new Error('该时段已在其他地方更新，请重新打开。');
                 return {
                   ...s,
                   planGroups: s.planGroups.map((row) =>
@@ -86,6 +93,9 @@ export function PlanGroupModal({
             <button
               type="button"
               key={preset.title}
+              aria-pressed={
+                title === preset.title && from === preset.from && until === preset.until
+              }
               onClick={() => {
                 setTitle(preset.title);
                 setFrom(preset.from);
@@ -96,13 +106,13 @@ export function PlanGroupModal({
             </button>
           ))}
         </div>
-        <label className="form-label">
+        <label className="form-field">
           时段名称
           <input
             autoFocus
             aria-label="时段名称"
             className="text-input"
-            placeholder="例如：午饭前、开会前、睡前"
+            placeholder="例如：上午、午饭前、晚自习"
             maxLength={60}
             required
             value={title}
@@ -110,7 +120,7 @@ export function PlanGroupModal({
           />
         </label>
         <div className="task-effort-fields">
-          <label className="form-label">
+          <label className="form-field">
             开始时间
             <input
               aria-label="时段开始时间"
@@ -120,7 +130,7 @@ export function PlanGroupModal({
               onChange={(e) => setFrom(e.target.value)}
             />
           </label>
-          <label className="form-label">
+          <label className="form-field">
             结束时间
             <input
               aria-label="时段结束时间"
@@ -132,7 +142,7 @@ export function PlanGroupModal({
             />
           </label>
         </div>
-        <label className="form-label">
+        <label className="form-field">
           计划时长（分钟，可选）
           <input
             aria-label="时段持续时间"
@@ -145,11 +155,12 @@ export function PlanGroupModal({
             onChange={(e) => setMinutes(e.target.value)}
           />
         </label>
-        <label className="form-label">
+        <label className="form-field">
           备注
-          <input
+          <textarea
             aria-label="时段备注"
             className="text-input"
+            rows={2}
             maxLength={2000}
             value={note}
             onChange={(e) => setNote(e.target.value)}
@@ -160,8 +171,8 @@ export function PlanGroupModal({
             {error}
           </p>
         )}
-        {deleting && <p className="form-error">删除时段后，其中的任务仍留在这一天。</p>}
-        <footer className="list-modal-footer">
+        {deleting && <p className="form-notice">删除时段后，其中的任务仍留在这一天。</p>}
+        <footer className="dialog-actions">
           {group && (
             <button
               className="button danger"
@@ -175,6 +186,16 @@ export function PlanGroupModal({
               }}
             >
               {deleting ? '确认删除时段' : '删除时段'}
+            </button>
+          )}
+          {deleting && (
+            <button
+              className="button secondary"
+              type="button"
+              disabled={busy}
+              onClick={() => setDeleting(false)}
+            >
+              取消删除
             </button>
           )}
           <button className="button primary" disabled={busy || !title.trim()} type="submit">

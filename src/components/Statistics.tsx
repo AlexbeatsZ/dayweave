@@ -24,8 +24,8 @@ export function Statistics() {
       <div className="stat-cards">
         {[
           { icon: CheckCheck, label: '累计完成', value: completed, unit: '件' },
-          { icon: CalendarDays, label: '已安排计划', value: planned, unit: '件' },
-          { icon: ListTodo, label: '尚待完成', value: live.length - completed, unit: '件' },
+          { icon: CalendarDays, label: '已安排', value: planned, unit: '件' },
+          { icon: ListTodo, label: '待完成', value: live.length - completed, unit: '件' },
           { icon: TrendingUp, label: '任务完成率', value: rate, unit: '%' },
         ].map(({ icon: Icon, label, value, unit }) => (
           <div className="stat-card" key={label}>
@@ -43,8 +43,8 @@ export function Statistics() {
       <div className="chart-grid">
         {(
           [
-            { field: 'completed', title: '每天完成一点', unit: '件任务' },
-            { field: 'created', title: '新增待办', unit: '件任务' },
+            { field: 'completed', title: '每日完成', unit: '件' },
+            { field: 'created', title: '每日新增', unit: '件' },
           ] as const
         ).map(({ field, title, unit }) => {
           const max = Math.max(1, ...days.map((d) => d[field]));
@@ -105,9 +105,6 @@ export function Statistics() {
           );
         })}
       </section>
-      <p className="stats-note">
-        统计包含全部未删除待办；完成率与清单进度按全部历史计算，上图展示最近七天的变化。
-      </p>
     </div>
   );
 }

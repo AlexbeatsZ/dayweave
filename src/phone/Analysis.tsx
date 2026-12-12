@@ -85,10 +85,15 @@ export function PhoneAnalysis({
     <div className="phone-analysis">
       {!allTime && (
         <>
-          <div className="phone-segments" aria-label="分析范围">
+          <div className="phone-segments" role="group" aria-label="分析范围">
             {[1, 7, 30].map((value) => (
-              <button key={value} aria-pressed={days === value} onClick={() => setDays(value)}>
-                {value === 1 ? '当日' : value === 7 ? '近七天' : '近一月'}
+              <button
+                type="button"
+                key={value}
+                aria-pressed={days === value}
+                onClick={() => setDays(value)}
+              >
+                {value === 1 ? '当天' : value === 7 ? '近 7 天' : '近 30 天'}
               </button>
             ))}
           </div>
@@ -135,7 +140,7 @@ export function PhoneAnalysis({
           style={{ background: sum ? `conic-gradient(${gradient})` : 'var(--line)' }}
         >
           <div>
-            <span>记录时间</span>
+            <span>记录时长</span>
             <strong>{formatDuration(total.tracked)}</strong>
           </div>
         </div>
@@ -185,20 +190,24 @@ export function PhoneAnalysis({
               <h2>每日投入</h2>
             </header>
             <div className="phone-daily-bars">
-              {Array.from({ length: days }, (_, index) => {
-                const value = shiftDay(date, index + 1 - days),
-                  ms = stats(state, dayRange(value)).tracked;
-                return (
+              {(() => {
+                const items = Array.from({ length: days }, (_, index) => {
+                  const value = shiftDay(date, index + 1 - days);
+                  return { value, ms: stats(state, dayRange(value)).tracked };
+                });
+                const max = Math.max(3600000, ...items.map((item) => item.ms));
+                return items.map(({ value, ms }) => (
                   <button
+                    type="button"
                     key={value}
                     title={`${value} ${formatDuration(ms)}`}
                     onClick={() => onTimeline(value)}
                   >
-                    <span style={{ height: `${Math.min(100, (ms / 86400000) * 100)}%` }} />
+                    <span style={{ height: `${Math.min(100, (ms / max) * 100)}%` }} />
                     <small>{value.slice(-2)}</small>
                   </button>
-                );
-              })}
+                ));
+              })()}
             </div>
           </section>
         ))}
@@ -206,9 +215,10 @@ export function PhoneAnalysis({
         <header>
           <h2>活动汇总</h2>
           <span>
-            {total.count} 条 · {formatDuration(total.tracked)}
+            {total.count} 次 · {formatDuration(total.tracked)}
           </span>
         </header>
+        {!breakdown.length && <p className="phone-analysis-empty">暂无记录</p>}
         {breakdown.map((activity) => (
           <details className="phone-activity-summary" key={activity.id}>
             <summary>

@@ -484,8 +484,11 @@ test('task and event month/week modes stay independent and calendar publishing c
   const link = feeds.nth(0).getByLabel('订阅链接');
   const first = await link.inputValue();
   expect(first).toMatch(/^https:\/\/calendar.example\/dayweave\/calendar\/[a-f0-9]{64}\.ics$/);
-  page.once('dialog', (dialog) => void dialog.accept());
   await feeds.nth(0).getByRole('button', { name: '重置链接' }).click();
+  await page
+    .getByRole('dialog', { name: '重置订阅链接' })
+    .getByRole('button', { name: '确认重置' })
+    .click();
   await expect(link).not.toHaveValue(first);
   await settings.getByRole('button', { name: '新建订阅', exact: true }).click();
   await expect(feeds).toHaveCount(2);

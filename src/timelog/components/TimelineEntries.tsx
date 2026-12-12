@@ -43,7 +43,7 @@ export function TimelineEntries({
                 <span>
                   空闲 <strong>{formatDuration(row.end - row.start)}</strong>
                 </span>
-                <span className="gap-hint">点击添加记录</span>
+                <span className="gap-hint">补记</span>
               </button>
             ) : (
               <button className="timer-card" onClick={showTimer}>

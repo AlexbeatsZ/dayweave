@@ -5,7 +5,6 @@ import {
   Sun,
   Moon,
   Check,
-  ShieldCheck,
   SlidersHorizontal,
   Activity,
   Wifi,
@@ -76,6 +75,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   ] as const
                 ).map(({ value, title, Icon }) => (
                   <button
+                    type="button"
                     className={`theme-choice ${settings.theme === value ? 'active' : ''}`}
                     key={value}
                     onClick={() => update({ theme: value })}
@@ -108,7 +108,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                       update({ timeZone: e.target.value });
                       setError('');
                     } catch (error) {
-                      setError(String(error));
+                      setError(error instanceof Error ? error.message : String(error));
                     }
                   }}
                 />
@@ -147,7 +147,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                   ))}
                 </select>
               </label>
-              <p className="field-hint">在此之前的计时、完成和计划都算前一天；课表仍按日历日期。</p>
+              <p className="field-hint">在此之前的记录和待办归入前一天，课表不受影响。</p>
             </section>
             {error && (
               <p className="form-error" role="alert">
@@ -171,13 +171,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 <Check size={18} strokeWidth={3} />
               </span>
               <div>
-                <strong>
-                  时织 <span>Dayweave {version}</span>
-                </strong>
-                <p>
-                  <ShieldCheck size={12} />
-                  MIT 开源 · 离线优先 · 由你掌握数据
-                </p>
+                <strong>时织</strong>
+                <p>Dayweave {version}</p>
               </div>
             </div>
           </div>

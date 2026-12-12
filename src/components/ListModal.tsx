@@ -3,6 +3,7 @@ import { colors, uid, type TaskList } from '../model';
 import { store, useStore } from '../store';
 import { ColorPicker } from './ColorPicker';
 import { activeActivity } from '../timelog/domain';
+import { usePhone } from '../phone/usePhone';
 import { Modal } from './Modal';
 
 export function ListModal({
@@ -14,6 +15,7 @@ export function ListModal({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
+  const phone = usePhone();
   const [name, setName] = useState(list?.name ?? '');
   const [color, setColor] = useState(list?.color ?? colors[0]);
   const { data } = useStore();
@@ -37,9 +39,14 @@ export function ListModal({
     }
   }
   return (
-    <Modal title={list ? '编辑清单' : '新的清单'} close={onClose}>
+    <Modal
+      title={list ? '编辑清单' : '新的清单'}
+      close={onClose}
+      sheet={phone}
+      className="editor-dialog"
+    >
       <form
-        className="modal-body"
+        className="editor"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!name.trim()) return;
@@ -50,7 +57,7 @@ export function ListModal({
                   activityId &&
                   !s.timelog.activities.some((row) => row.id === activityId && activeActivity(row))
                 )
-                  throw new Error('请选择可用的活动，或设为无默认活动。');
+                  throw new Error('所选活动已不可用，请重新选择或留空。');
                 return {
                   ...s,
                   lists: list
@@ -75,7 +82,7 @@ export function ListModal({
           );
         }}
       >
-        <label className="form-label">
+        <label className="form-field">
           清单名称
           <input
             autoFocus
@@ -88,9 +95,11 @@ export function ListModal({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <span className="form-label">清单颜色</span>
-        <ColorPicker value={color} onChange={setColor} label="清单颜色" />
-        <label className="form-label">
+        <div className="form-field">
+          <span>清单颜色</span>
+          <ColorPicker value={color} onChange={setColor} label="清单颜色" />
+        </div>
+        <label className="form-field">
           默认计时活动
           <select
             className="text-input"
@@ -117,9 +126,9 @@ export function ListModal({
           </p>
         )}
         {deleting && (
-          <p className="form-error">删除清单后，其中的任务将移到未分组，计划日期保持不变。</p>
+          <p className="form-notice">删除清单后，其中的任务将移到未分组，计划日期保持不变。</p>
         )}
-        <footer className="list-modal-footer">
+        <footer className="dialog-actions">
           {list && (
             <button
               className="button danger"
@@ -145,6 +154,16 @@ export function ListModal({
               }}
             >
               {deleting ? '确认删除清单' : '删除清单'}
+            </button>
+          )}
+          {deleting && (
+            <button
+              className="button secondary"
+              type="button"
+              disabled={busy}
+              onClick={() => setDeleting(false)}
+            >
+              取消删除
             </button>
           )}
           <button className="button primary" disabled={busy || !name.trim()} type="submit">

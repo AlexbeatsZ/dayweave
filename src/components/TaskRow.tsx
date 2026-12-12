@@ -106,7 +106,7 @@ export function TaskRow({
       }),
     }));
   }
-  const slotFactText = (fact: boolean) => (fact ? '本时段曾完成' : '本时段曾取消完成');
+  const slotFactText = (fact: boolean) => (fact ? '本时段曾完成' : '本时段曾撤销');
   return (
     <article
       ref={drag.ref}
@@ -199,9 +199,6 @@ export function TaskRow({
                   {priorSlotFact !== null && (
                     <small className="muted"> · {slotFactText(priorSlotFact)}</small>
                   )}
-                  {day === today && item.done && !item.completedAt && !item.history.length && (
-                    <small className="task-history-note">完成日期未知</small>
-                  )}
                 </span>
               </li>
             ))}
@@ -218,8 +215,7 @@ export function TaskRow({
               : taskCompletedOnDay(task, day!)
                 ? '当日完成'
                 : '当日安排'}
-            {!subtasks.length && !parent.checked ? ' · 无已知完成记录' : ''}
-            {records.length ? ` · ${records.length} 条执行记录` : ''}
+            {records.length ? ` · ${records.length} 条计时记录` : ''}
           </small>
         )}
         {records.map((record) => (

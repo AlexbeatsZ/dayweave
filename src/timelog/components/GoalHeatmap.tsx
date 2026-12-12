@@ -103,7 +103,7 @@ export function GoalHeatmaps({
           key,
           shade: null,
           current: false,
-          label: `${key} ${outcome?.error ? `脚本出错：${outcome.error}` : '等待同步中心判定'}`,
+          label: `${key} ${outcome?.error ? `脚本出错：${outcome.error}` : '等待判定'}`,
         };
       const status = goalStatus(scoped, goal, key, now, tasks);
       if (goal.kind === 'behaviorRule')
@@ -138,7 +138,7 @@ export function GoalHeatmaps({
   return (
     <div className="goal-heatmaps">
       {rows.some(({ goal }) => goal.kind !== 'behaviorRule') && (
-        <p className="section-note">颜色越蓝完成越多；有阶段的目标按达到的阶段数均分。</p>
+        <p className="section-note">颜色越深，完成度越高。</p>
       )}
       {rows.map(({ goal, cells, last, summary }) => {
         const behavior = goal.kind === 'behaviorRule';

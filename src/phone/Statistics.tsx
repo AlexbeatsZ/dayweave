@@ -52,7 +52,7 @@ export function PhoneStatistics({
           </div>
           <div>
             <strong>{planned.filter((task) => !taskDoneOn(task, date)).length}</strong>
-            <span>计划未完成</span>
+            <span>未完成</span>
           </div>
         </div>
       </section>
@@ -67,11 +67,15 @@ export function PhoneStatistics({
           </div>
           <div>
             <strong>{summary.count}</strong>
-            <span>活动记录</span>
+            <span>记录条数</span>
           </div>
         </div>
         <DayPie state={data.timelog} day={date} />
-        <button className="phone-stat-link" onClick={() => onTimeline(date)}>
+        <button
+          type="button"
+          className="text-button phone-stat-link"
+          onClick={() => onTimeline(date)}
+        >
           查看当天时间线
         </button>
       </section>

@@ -8,10 +8,12 @@ import './usage.css';
 
 function PrivacyRules({
   title,
+  placeholder,
   values,
   onChange,
 }: {
   title: string;
+  placeholder: string;
   values: string[];
   onChange: (values: string[]) => void;
 }) {
@@ -29,23 +31,26 @@ function PrivacyRules({
   }
   return (
     <div className="usage-privacy-rules">
-      <span>{title}</span>
-      <div className="usage-rule-tags">
-        {values.map((value) => (
-          <span key={value}>
-            <span className="usage-rule-value">{value}</span>
-            <IconAction
-              onClick={() => onChange(values.filter((item) => item !== value))}
-              label={`移除${title} ${value}`}
-            >
-              <X aria-hidden="true" />
-            </IconAction>
-          </span>
-        ))}
-      </div>
+      <span className="settings-field-label">{title}</span>
+      {values.length > 0 && (
+        <div className="usage-rule-tags">
+          {values.map((value) => (
+            <span key={value}>
+              <span className="usage-rule-value">{value}</span>
+              <IconAction
+                onClick={() => onChange(values.filter((item) => item !== value))}
+                label={`移除${title} ${value}`}
+              >
+                <X aria-hidden="true" />
+              </IconAction>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="usage-rule-input">
         <input
           aria-label={`添加${title}`}
+          placeholder={placeholder}
           value={input}
           maxLength={512}
           onChange={(event) => setInput(event.target.value)}
@@ -81,6 +86,11 @@ export function UsageSettingsPanel() {
   useEffect(() => {
     if (status) setDraft((previous) => previous ?? status.settings);
   }, [status]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 2500);
+    return () => clearTimeout(timer);
+  }, [notice]);
   async function save() {
     if (!draft || busy) return;
     setBusy(true);
@@ -110,6 +120,7 @@ export function UsageSettingsPanel() {
             <input
               type="checkbox"
               role="switch"
+              className="m3-switch"
               aria-label="本机记录"
               checked={draft.enabled}
               onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })}
@@ -118,7 +129,7 @@ export function UsageSettingsPanel() {
           {
             <div className="usage-setting-grid">
               <label>
-                采集间隔（秒）
+                记录间隔（秒）
                 <input
                   type="number"
                   min={2}
@@ -130,7 +141,7 @@ export function UsageSettingsPanel() {
                 />
               </label>
               <label>
-                闲置阈值（分钟）
+                无操作暂停（分钟）
                 <input
                   type="number"
                   min={1}
@@ -148,6 +159,7 @@ export function UsageSettingsPanel() {
             <input
               type="checkbox"
               role="switch"
+              className="m3-switch"
               aria-label="浏览器网址"
               checked={draft.browser}
               onChange={(event) => setDraft({ ...draft, browser: event.target.checked })}
@@ -170,42 +182,49 @@ export function UsageSettingsPanel() {
           </button>
           <PrivacyRules
             title="忽略域名"
+            placeholder="例如 example.com，回车添加"
             values={draft.excludedDomains}
             onChange={(values) => setDraft({ ...draft, excludedDomains: values })}
           />
           <PrivacyRules
             title="敏感词"
+            placeholder="例如 密码、银行，回车添加"
             values={draft.excludedKeywords}
             onChange={(values) => setDraft({ ...draft, excludedKeywords: values })}
           />
           {usageBridge().permission && (
-            <div className="data-actions">
-              {(window.clearlist?.platform === 'android'
-                ? (['usage', 'browser', 'battery'] as const)
-                : (['usage'] as const)
-              ).map((kind) => (
-                <button
-                  className="m3-action"
-                  type="button"
-                  key={kind}
-                  onClick={() =>
-                    void usageBridge().permission!(kind).catch((error) => setError(String(error)))
-                  }
-                >
-                  {
+            <div className="usage-privacy-rules">
+              <span className="settings-field-label">系统权限</span>
+              <div className="data-actions">
+                {(window.clearlist?.platform === 'android'
+                  ? (['usage', 'browser', 'battery'] as const)
+                  : (['usage'] as const)
+                ).map((kind) => (
+                  <button
+                    className="m3-action"
+                    type="button"
+                    key={kind}
+                    onClick={() =>
+                      void usageBridge().permission!(kind).catch((error) =>
+                        setError(error instanceof Error ? error.message : String(error)),
+                      )
+                    }
+                  >
                     {
-                      usage:
-                        window.clearlist?.platform === 'darwin'
-                          ? '辅助功能权限'
-                          : status?.permissionRequired
-                            ? '授权使用情况'
-                            : '使用情况权限',
-                      browser: '无障碍权限',
-                      battery: '电池与后台',
-                    }[kind]
-                  }
-                </button>
-              ))}
+                      {
+                        usage:
+                          window.clearlist?.platform === 'darwin'
+                            ? '辅助功能权限'
+                            : status?.permissionRequired
+                              ? '授权使用情况'
+                              : '使用情况权限',
+                        browser: '无障碍权限',
+                        battery: '电池与后台',
+                      }[kind]
+                    }
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           <button
@@ -229,9 +248,15 @@ export function UsageSettingsPanel() {
         </fieldset>
       )}
       {(error || result.error || status?.error) && (
-        <p role="alert">{error || result.error || status?.error}</p>
+        <p className="form-error" role="alert">
+          {error || result.error || status?.error}
+        </p>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && (
+        <p className="form-notice" role="status">
+          {notice}
+        </p>
+      )}
     </section>
   );
 }
