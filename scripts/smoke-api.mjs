@@ -64,7 +64,9 @@ try {
   await page.getByRole('button', { name: '保存任务', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('任务已在其他位置修改');
   assert.equal((await request('GET', `/tasks/${task.id}`)).data.notes, '');
-  await page.getByRole('button', { name: '关闭对话框', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: '编辑任务', exact: true });
+  await editor.getByRole('button', { name: '关闭编辑任务', exact: true }).click();
+  await expect(editor).toBeHidden();
   await page.getByRole('button', { name: '编辑 AI 更新的标题', exact: true }).click();
   await expect(page.getByLabel('预计用时', { exact: true })).toHaveValue('20');
   await expect(page.getByLabel('任务标题', { exact: true })).toHaveValue('AI 更新的标题');

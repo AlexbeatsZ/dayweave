@@ -1,6 +1,10 @@
 # 时织 / Dayweave Server
 
-独立版本 `0.2.19`，共享客户端 `0.5.22` 的业务、计时、同步及 SQLite 所有者。需要 **Node 24（24.14.1 或更高的 24.x）或 Node 26**，CI 在 Windows/Ubuntu 的 Node 24.14.1 与 26 上验证。包已含 JavaScript 依赖，不需要 npm install、编译、Electron、React、Rust 或本机采集程序。Node 运行时由运行机器提供。
+独立版本 `0.2.20`，配套客户端 `0.5.26` 和 OpenAPI `2.14.0`。需要 **Node 24（24.14.1 或更高的 24.x）或 Node 26**，CI 在 Windows/Ubuntu 的 Node 24.14.1 与 26 上验证。包已含 JavaScript 依赖，不需要 npm install、编译、Electron、React、Rust 或本机采集程序。Node 运行时由运行机器提供。
+
+状态 JSON 仍为 v2，业务同步升至协议 4。每个待办日期可引用同日多个时段，完成事件可记录时段归属。任务系列支持五字段 Cron 或 RRULE，同一系列最多启用一种，实例由中心生成。独立离线修改可合并，任务实例、系列模板和启用模式的同字段竞争以中心最后收到并接受的写入为准。本机陈旧 delta 的同字段冲突会拒绝整笔写入，REST 仍按 `If-Match` 检查修订。
+
+先冻结旧客户端和自动化写入，保存中心及各端原 profile 与同步基线，再升级中心和全部配对客户端。验证协议 4、配对和原任务/记录关联后恢复自动化。现有配对凭据及 `/pair`、`/usage` 沿用原协议。详见 [任务系统设计](../docs/design/task-system.md)。
 
 0.2.19 支持目标独立介绍、experience 纯文本类型、归档状态查询及主题配色偏好（colorSource/themeColor），OpenAPI 2.12.0。新字段由共享 schema、StateService、delta 与同步文档持有；系统色板由客户端本机解析。升级中心后更新所有配对客户端再使用新类型/偏好，状态版本2、协议3不变。
 
@@ -48,7 +52,7 @@ C:\Users\Meta\AppData\Local\Programs\DayweaveServer\
 }
 ```
 
-`profile` 相对路径相对于配置文件目录解析，不依赖当前工作目录；生产建议使用绝对路径。`createProfile:false` 要求原目录已有 `sync.json`、`api.json` 和主数据或有效备份，避免因账户或 APPDATA 变化创建空身份。仅首次独立初始化/测试时显式设 `true`。`hub:preserve` 沿用 `sync.json` 的中心角色、端口、身份、配对和冲突；首次新中心可设 `hub:enable`，可选 `initialHubPort` 默认 49732，仅用于尚无中心配置的 profile。已有中心端口不被覆盖。
+`profile` 相对路径相对于配置文件目录解析，不依赖当前工作目录；生产建议使用绝对路径。`createProfile:false` 要求原目录已有 `sync.json`、`api.json` 和主数据或有效备份，避免因账户或 APPDATA 变化创建空身份。仅首次独立初始化/测试时显式设 `true`。`hub:preserve` 沿用 `sync.json` 的中心角色、端口、身份、配对和序号；首次新中心可设 `hub:enable`，可选 `initialHubPort` 默认 49732，仅用于尚无中心配置的 profile。已有中心端口不被覆盖。
 
 先正常退出原桌面程序，再在原 Meta 用户身份运行：
 
@@ -73,7 +77,7 @@ node .\admin.mjs --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\s
 node .\admin.mjs --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json' stop
 ```
 
-邀请包含短期配对密钥，仅在明确调用 invite 时输出，应私下传给需配对的设备。revoke 删除该设备的认证授权，保留它已同步的历史数据和冲突。
+邀请包含短期配对密钥，仅在明确调用 invite 时输出，应私下传给需配对的设备。revoke 删除该设备的认证授权，保留它已同步的历史数据。
 
 `stop` 先发送受认证停机请求，再等待 owner.lock 释放；进程排空本机 API、中心请求、同步队列和导入任务，关闭 SQLite，flush 文件保存后释放 profile，正常退出码为 0。SIGINT/SIGTERM 走相同关闭路径；Windows 非交互运行请使用 admin stop，不能用强制终止代替正常停机。停机超时/非零退出必须查看日志，不能仅凭 HTTP accepted 判断已经安全退出。
 
@@ -115,23 +119,24 @@ S4U/Session0 并不自动表示这些资源优先级相同。部署时记录任�
 
 本包不自动注册/修改计划任务、不停止生产程序、不改防火墙或系统环境。ROG 的生产切换由运维对话执行。
 
-1. 先在独立临时 profile 验证新包。记录原 DayweaveHub 任务 XML、实际 Node 路径、API/中心健康、设备/冲突计数。
-2. 正常退出原唯一写入者。桌面版用其正常退出机制；已有 server 用 `admin stop` 并确认进程退出。保持旧任务暂时不再启动，不能让桌面和 server 同时争用 profile。
-3. 用候选包内的离线脚本备份并切换程序目录。它获取同一个 profile 锁，拒绝在线复制；完整复制原 profile（包含存在的 WAL/SHM、backup、collector、所有私有配置），不移动或改写生产数据。新程序复制到 sibling stage 后 rename 为 current，旧程序保存在本次临时恢复目录。
+1. 先在独立临时 profile 验证新包。记录原 DayweaveHub 任务 XML、实际 Node 路径、API/中心健康、配对设备和业务计数。
+2. 冻结旧客户端和自动化写入并保留各端原 profile 与同步基线。中心用 `admin stop` 正常退出并确认进程停止。保持旧任务暂时停止，确认中心 profile 没有活动写入者。
+3. 用候选包内的离线脚本备份并切换程序目录。本次协议升级使用 `--migration schema`，脚本获取 profile 锁并复制业务数据、同步基线、私有配置及存在的 WAL/SHM，排除备份库、缓存及日志。新程序先复制到相邻暂存目录，再切换为 current，恢复目录保存旧程序和升级前数据。
 
 ```powershell
 node 'C:\staging\Dayweave-Server\stage-update.mjs' `
   --package 'C:\staging\Dayweave-Server' `
   --current 'C:\Users\Meta\AppData\Local\Programs\DayweaveServer' `
   --config 'C:\Users\Meta\AppData\Local\DayweaveServices\server\server.json' `
+  --migration schema `
   --recovery 'C:\Users\Meta\AppData\Local\Temp\.agents\dayweave-server-update-20261031-unique'
 ```
 
 恢复目录必须尚不存在，其父目录必须存在。各目标互相独立，配置保存在 current 外。脚本只准备程序并输出 `activated:false`，不启动新进程、恢复数据或管理任务。完整备份包含敏感数据和配对密钥，保留原用户访问权限。
 
 4. 沿用 Meta 用户、显式 profile，把原 DayweaveHub 任务动作改成 Node + server.mjs + `--config`。可使用“未登录也运行”的任务方式；需由运维在该真实身份下验证目录权限和网络可达性，不能改成 SYSTEM 并依赖其 APPDATA。工作目录无需参与路径解析。启用任务失败重试（例如一分钟、三次），不要反复并行创建 writer；开机/未登录的真实验收单独记录。
-5. 检查 `/health` 为 mode=server、版本0.2.10、appVersion0.5.12、capabilities.timeOverlapProtection=true，API 49731、中心49732，原身份/客户端授权/序号/冲突与旧记录还在；跨至少两个15秒导入周期串行采样health/export，再单次检查详细状态及真实同步、AI Decision。共享网关、订阅、Tailscale以及其他程序的任务不随本包改动。
-6. 需要回退时先有序关闭新 writer，保留新数据，先恢复原程序/任务入口并使用当前兼容 profile。只有证据表明数据损坏且明确授权时才从本次完整 profile 恢复；不要单独覆盖 usage.db、丢弃 WAL 或用旧备份回滚已确认的新业务数据。
+5. 检查 `/health` 的 `mode=server`、`version=0.2.20`、`appVersion=0.5.26`、`capabilities.syncProtocol=4` 和 `capabilities.timeOverlapProtection=true`，核对原中心身份、配对授权、序号及业务记录。确认中心就绪后升级所有客户端到 `0.5.26`，验证实际同步及 AI Decision 接口后恢复自动化写入。
+6. 协议升级需要回退时，先有序停止中心和新版客户端的写入，保留新数据以供离线恢复，再协调恢复原程序及各端同一升级前检查点。业务状态和同步基线必须成套恢复。
 
 `owner.lock` 与桌面共用，Windows 另用由规范化 profile 路径派生的内核命名管道串行化恢复，防止同时启动时竞争移除旧锁。崩溃退出后通过死亡 PID 恢复；无法确定锁所有者时失败并要求检查，不删除活动锁。SQLite 沿用 WAL 恢复，坏 data.json 只从通过校验的 data.backup.json 恢复并保留损坏原件，没有有效数据则拒绝启动。
 
@@ -149,9 +154,9 @@ node 'C:\staging\Dayweave-Server\stage-update.mjs' `
 
 ## 构建与发行
 
-仓库中 `npm run bundle:server` 只 bundle 服务端；Windows `npm run dist:server` 同时生成 `release/Dayweave-Server-0.2.8.zip`。包里只有运行文件、示例配置与许可，不含 Node 运行时、profile 或源码依赖目录。`npm run test:server` 在隔离临时 profile 中验证，包含约200MiB合成历史及跨导入周期采样，需先 bundle。
+仓库中 `npm run bundle:server` 只 bundle 服务端；`npm run dist:server` 同时生成 `release/Dayweave-Server-0.2.20.zip`。包里只有运行文件、示例配置与许可，不含 Node 运行时、profile 或源码依赖目录。`npm run test:server` 在隔离临时 profile 中验证，包含约200MiB合成历史及跨导入周期采样，需先 bundle。
 
-独立 tag `server-v0.2.8`，Release 指定 `--latest=false`，使用 JSON 版本 2 与业务同步协议 3，日历账号入口配套客户端 0.5.11。服务端后续升级独立递增 server/package.json；纯服务器变更不重建 APK/EXE/DMG，领域结构变化则按兼容性要求同批升级客户端。历史生产接管证据见上；副本/生产性能、整机重启及资源收益按各自证据单独记录。
+独立 tag `server-v0.2.20`，Release 指定 `--latest=false`，使用 JSON 版本 2 与业务同步协议 4，配套客户端 `0.5.26`。服务端版本由 `server/package.json` 管理。领域结构变化按兼容性要求协调客户端交付。
 
 ## Storage lifecycle (Server 0.2.18)
 

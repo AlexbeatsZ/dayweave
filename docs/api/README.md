@@ -1,8 +1,10 @@
 # 时织 AI 接口与 ROG 接入
 
+当前接口为 OpenAPI `2.14.0`，配套 Server `0.2.20` 和客户端 `0.5.26`。业务同步使用协议 4，备份 JSON 使用 v2。调用方可从目标实例的 `GET /openapi.json` 检查接口版本，从 `GET /health` 检查 `data.capabilities.syncProtocol`。升级顺序见下文。
+
 2026-12-02 OpenAPI 2.12.0：任务查询统一沿用手动 `order`（原完成/置顶分组保留），不提供日期、难度或优先级排序；任务 POST/PATCH 不再接受 `priority`。CLI 沿现有任务 PATCH 修改 `order`；旧字段仅兼容读档/同步。
 
-Windows/macOS 程序启动后提供本机 HTTP API；也可使用 Release 的 `Dayweave-AI-tools` 包在 ROG 运行无界面服务。写入与界面共用领域校验、串行事务及原子保存，成功后广播给界面。正计时、倒计时与任务计时共用同一个活动计时器。
+Windows/macOS 程序启动后提供本机 HTTP API。ROG 正式中心使用独立 Server 发行包，自动化可用 `Dayweave-AI-tools` 包里的 CLI 调用。写入与界面共用领域校验、串行事务及原子保存，成功后广播给界面。正计时、倒计时与任务计时共用同一个活动计时器。
 
 ## 主题配色
 
@@ -21,7 +23,7 @@ Windows/macOS 程序启动后提供本机 HTTP API；也可使用 Release 的 `D
 
 ## ROG 运行方式
 
-启动桌面 Dayweave 后，本机 AI 可读取 `api.json` 并调用；源码中的 CLI 是 `scripts/api.mjs`，工具 ZIP 中是 `api.mjs`：
+中心正常运行后，CLI 可直接读取其 profile 的 `api.json`。源码中的 CLI 是 `scripts/api.mjs`，工具 ZIP 中是 `api.mjs`。中心 profile 位于非默认目录时传 `--profile`。启动和停机按 [Server 运行说明](../../server/README.md) 操作。
 
 ```powershell
 node api.mjs GET /context
@@ -29,14 +31,14 @@ node api.mjs GET /schedule/next
 node api.mjs GET /timelog/timer
 ```
 
-登录后台运行使用稳定路径的 `Dayweave.exe --tray`：启动隐藏到托盘，关闭主窗口仍保留 API 与同步中心，托盘“退出时织”才停止。也可用现有 Node.js 24 运行工具包中的 `node headless.mjs`，无需 npm 安装；Ctrl+C 退出。桌面与 headless 不得同时占用同一 profile。
+独立桌面客户端可用 `Dayweave.exe --tray` 后台运行，关闭主窗口后继续提供 API 和同步，退出托盘才停止。工具包的 `node headless.mjs` 可用 Node.js 24 在独立 profile 运行，Ctrl+C 有序退出。每个 profile 只允许一个进程持有写入权。
 
-需要独立 profile 时，服务与 CLI 指定同一目录：
+需要独立 profile 时，服务与 CLI 使用同一个专用目录。
 
 ```powershell
-$env:DAYWEAVE_DATA_DIR = 'C:\Users\Meta\AppData\Roaming\Dayweave'
+$env:DAYWEAVE_DATA_DIR = 'C:\Users\Meta\AppData\Local\Temp\.agents\dayweave-api-example'
 node headless.mjs
-node api.mjs --profile 'C:\Users\Meta\AppData\Roaming\Dayweave' GET /context
+node api.mjs --profile 'C:\Users\Meta\AppData\Local\Temp\.agents\dayweave-api-example' GET /context
 ```
 
 远程控制另一台电脑可经 SSH 转发，保留 loopback 与 Bearer 鉴权，例如：
@@ -96,7 +98,7 @@ node scripts/api.mjs --if-match '"REVISION"' --body-file /tmp/.agents/dayweave-t
 
 ## 重复待办
 
-待办支持日历规则（RRULE）和五字段 Cron。两种规则都可离线配置、编辑和停用，本机保存后通过业务协议 4 同步。同字段以中心最后收到并接受的写入为准。同一系列最多启用一种规则，切换时继承前一个启用模板并保留两套发生台账。
+待办支持日历规则（RRULE）和五字段 Cron。两种规则都可离线配置、编辑和停用，本机保存后通过业务协议 4 同步。同一系列最多启用一种规则，切换时继承前一个启用模板并保留两套发生台账。任务实例、系列模板和启用模式的独立改动可以合并，同字段竞争由中心最后接受的写入决定。任务和子任务的软删除优先于旧修改。本机陈旧 delta 的同字段冲突会拒绝整笔操作，REST 仍可用 `If-Match` 避免覆盖刚提交的修改。
 
 | 方法              | 配置与停用                          | 读取规则、模板和发生台账                          |
 | ----------------- | ----------------------------------- | ------------------------------------------------- |
@@ -214,13 +216,17 @@ node api.mjs --if-match '<revision>' --body-file presets.json PATCH /timelog/set
 
 Android 不运行 HTTP 服务。ROG AI 调用中心 profile 的接口，修改通过配对同步传播；手机和平板在前台运行和恢复时交换，系统冻结后台 WebView 后下次打开补齐，不承诺后台即时传播。
 
+协议 4 升级前先暂停旧客户端和自动化写入，保留各端原 profile 及同步基线。先安装 Server `0.2.20`，再将所有配对客户端升级到 `0.5.26`。用新接口验证配对、同步、任务时段和原 `taskId` 关联后，再恢复 AI Decision 等自动化调用。协议 3 客户端与协议 4 中心的业务交换会被拒绝。
+
 无界面中心在当前进程设置 `DAYWEAVE_SYNC_HUB=1` 后运行 `node headless.mjs`，LAN 同步默认 49732，AI 仍仅监听 loopback 49731。`GET /sync/status` 返回状态；`POST /sync/hub` 开启中心，`POST /sync/invite` 生成一次五分钟邀请，`POST /sync/now` 立即同步；启动时也可用 `node headless.mjs --invite`。邀请含配对密钥，私有 `sync.json` 不得作为业务备份传播。
 
 0.4.0 的 `plannedEndAt`、清单映射、标签颜色和预设要求 ROG 中心与手机/平板配套升级。旧 0.3 中心的严格 schema 不接受新增字段；新程序能读取旧 schema-1 备份，不代表旧程序能安全读取新状态。本轮物理设备更新和跨设备新功能验收尚未完成，发布包、源码测试与实际设备状态需分别记录。
 
-## 任务模型 v2（源代码，待协调交付）
+## 任务模型 v2
 
-创建/编辑写 `dates: {"2026-11-05": "该日真实时段ID", "2026-11-06": null, "∞": null}`；没有键表示不安排该日，空映射表示待办箱。日期不是截止，只有过去日期的任务自然进入历史，不结转、不逾期警告。任务难度 `difficulty: "easy"|"medium"|"hard"` 为独立手动选择，默认简单无强调，预计/实际分钟照常独立。
+创建和编辑通过 `dates` 传入业务日期。每个日期接受 `null`、一个现存时段 ID，或 1–48 个不重复的同日时段 ID。`"∞"` 只接受 `null`，空映射表示待办箱。多个时段共享同一任务 ID 及进度。读取日计划时段预设可用 `GET /plan-groups/presets`，时段范围用 `from` 和 `until` 表示墙钟时间。只设置 `until` 的旧时段可以继续读取。任务难度 `difficulty: "easy"|"medium"|"hard"` 默认为 `easy`。
+
+`POST /tasks/{id}/complete`、`POST /tasks/{id}/reopen` 和子任务完成操作可在请求中传入 `planGroupId`，以记录当前业务日的时段归属。历史事件按稳定 ID 保留，同日多选按时段 ID 合并。
 
 `POST /tasks/{id}/subtasks` 新增（可传稳定 id），`PATCH/DELETE /tasks/{id}/subtasks/{subtaskId}` 增量修改/软删除；父完成/撤销会联动所有子任务，子任务全部完成会完成父任务。历史事件由领域层记录。
 
