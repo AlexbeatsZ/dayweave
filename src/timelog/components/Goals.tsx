@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   Check,
   CircleCheck,
   FileCode2,
   GitBranch,
   ListChecks,
-  MoreHorizontal,
   Target,
   NotebookText,
+  Pencil,
   Timer,
+  Trash2,
 } from 'lucide-react';
 import {
   formatDuration,
@@ -26,6 +29,7 @@ import {
   type State,
 } from '../domain';
 import { useSortDrag } from '../../phone/useSortDrag';
+import { CardActionMenu } from './CardActionMenu';
 import '../../phone/sort.css';
 export type GoalsPage = 'active' | 'completed';
 
@@ -432,26 +436,30 @@ function GoalCard({
       )}
       {goal.kind === 'manual' && !goal.archived && (
         <button
+          type="button"
           className="goal-check"
+          data-no-swipe
           aria-pressed={!!manualCheck?.done}
           aria-label={`${manualCheck?.done ? '取消勾选' : '勾选'}${periodName(goal)} ${goal.name}`}
           onClick={() => check(goal, !manualCheck?.done)}
         >
-          <Check size={10} strokeWidth={3.5} />
+          <span className="goal-check-mark" aria-hidden>
+            <Check size={10} strokeWidth={3.5} />
+          </span>
         </button>
       )}
-      <details className="goal-menu">
-        <summary aria-label={`目标操作 ${goal.name}`}>
-          <MoreHorizontal size={16} />
-        </summary>
-        <div>
-          <button onClick={() => edit(goal)}>编辑目标</button>
-          <button onClick={() => archive(goal, !goal.archived)}>
-            {goal.archived ? '恢复进行' : '归档目标'}
-          </button>
-          <button onClick={() => remove(goal)}>删除目标</button>
-        </div>
-      </details>
+      <CardActionMenu
+        label={`目标操作 ${goal.name}`}
+        actions={[
+          { label: '编辑目标', icon: Pencil, run: () => edit(goal) },
+          {
+            label: goal.archived ? '恢复进行' : '归档目标',
+            icon: goal.archived ? ArchiveRestore : Archive,
+            run: () => archive(goal, !goal.archived),
+          },
+          { label: '删除目标', icon: Trash2, run: () => remove(goal), destructive: true },
+        ]}
+      />
     </article>
   );
 }

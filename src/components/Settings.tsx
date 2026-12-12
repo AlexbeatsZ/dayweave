@@ -32,13 +32,7 @@ const categories = [
   { id: 'about', label: '接口与关于', Icon: Info },
 ] as const;
 
-export function Settings({
-  onClose,
-  onMessage,
-}: {
-  onClose: () => void;
-  onMessage: (message: string) => void;
-}) {
+export function Settings({ onClose }: { onClose: () => void }) {
   const snapshot = useStore();
   const [category, setCategory] = useState<string>(() =>
     sessionStorage.getItem(pendingPairingKey) ? 'sync' : 'general',
@@ -171,7 +165,7 @@ export function Settings({
             <SyncSettings />
           </div>
           <div id="settings-about" hidden={category !== 'about'}>
-            <ApiSettings onMessage={onMessage} />
+            <ApiSettings />
             <div className="about-block">
               <span className="brand-mark small-brand">
                 <Check size={18} strokeWidth={3} />

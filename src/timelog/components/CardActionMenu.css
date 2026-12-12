@@ -1,0 +1,76 @@
+.timelog-module .card-action-trigger {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+}
+
+.timelog-module .card-action-trigger:enabled {
+  background: transparent;
+}
+
+.card-action-trigger::before {
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  content: '';
+}
+
+.card-action-trigger:enabled:is(:hover, [aria-expanded='true'])::before {
+  opacity: 0.08;
+}
+
+.card-action-trigger:enabled:active::before {
+  opacity: 0.12;
+}
+
+.card-action-menu {
+  position: fixed;
+  z-index: 61;
+  box-sizing: border-box;
+  width: 180px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0;
+  border-radius: 12px;
+  background: var(--md-sys-color-surface-container);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--md-sys-color-on-surface) 20%, transparent);
+}
+
+.card-action-menu > button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 16px;
+  text-align: start;
+  font: var(--md-type-label-large);
+}
+
+.card-action-menu > button > svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.card-action-menu > .destructive {
+  color: var(--md-sys-color-error);
+}
+
+.card-action-menu > button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.card-action-menu > button:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (forced-colors: active) {
+  .card-action-menu {
+    outline: 1px solid CanvasText;
+  }
+}

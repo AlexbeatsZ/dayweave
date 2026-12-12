@@ -1,6 +1,6 @@
-import type { ComponentPropsWithoutRef } from 'react';
+import type { ComponentPropsWithRef } from 'react';
 
-type Props = Omit<ComponentPropsWithoutRef<'button'>, 'aria-label' | 'title' | 'type'> & {
+type Props = Omit<ComponentPropsWithRef<'button'>, 'aria-label' | 'title' | 'type'> & {
   label: string;
   destructive?: boolean;
 };

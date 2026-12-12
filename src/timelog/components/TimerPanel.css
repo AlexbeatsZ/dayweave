@@ -158,20 +158,26 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 .timelog-module .timer-current-activity > svg {
   color: var(--activity-color, var(--accent));
+  flex: none;
 }
 .timelog-module .timer-current-activity h2 {
-  font-size: 19px;
-  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--md-type-title-medium);
 }
 .timelog-module .timer-status {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--md-sys-color-on-primary-container);
+  font: var(--md-type-label-medium);
+  white-space: nowrap;
 }
 .timelog-module .timer-status i {
   width: 5px;
@@ -180,7 +186,7 @@
   background: var(--accent);
 }
 .timelog-module .timer-status[data-paused='true'] i {
-  background: var(--muted);
+  background: currentColor;
 }
 .timelog-module .activity-clock-ring {
   --progress: 0deg;
@@ -202,8 +208,8 @@
   background: var(--bg);
 }
 .timelog-module .timer-clock-caption {
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--md-sys-color-on-primary-container);
+  font: var(--md-type-label-medium);
   margin-bottom: 8px;
 }
 .timelog-module .timer-clock {
@@ -215,48 +221,56 @@
   color: var(--text);
 }
 .timelog-module .timer-pause {
-  width: 38px;
-  height: 30px;
-  margin-top: 10px;
-  color: var(--secondary);
+  --action-color: var(--md-sys-color-on-primary-container);
+  margin-top: 4px;
+}
+.timelog-module .timer-pause > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 50%;
 }
 .timelog-module .timer-presets {
   display: flex;
   justify-content: center;
   flex-wrap: wrap;
   gap: 4px;
-  margin: 0 0 18px;
+  margin-bottom: 18px;
 }
-.timelog-module .timer-presets > button {
-  min-height: 34px;
-  padding: 6px 8px;
-  border-radius: 11px;
-  font-size: 11px;
-  color: var(--muted);
-  background: var(--input);
-  border: 1px solid transparent;
+.timelog-module .timer-preset {
+  --action-color: var(--md-sys-color-on-primary-container);
+  --action-background: color-mix(in srgb, var(--action-color) 8%, transparent);
+  padding-inline: 8px;
+  border-radius: 14px;
+  white-space: nowrap;
 }
-.timelog-module .timer-presets > .icon-button {
-  min-width: 34px;
-  width: 34px;
-  height: 34px;
+.timelog-module .timer-preset[aria-pressed='true'] {
+  --action-color: var(--md-sys-color-on-secondary-container);
+  --action-background: var(--md-sys-color-secondary-container);
 }
-.timelog-module .timer-presets > [aria-pressed='true'] {
-  background: var(--accent-tint);
-  color: var(--accent);
+@media (forced-colors: active) {
+  .timelog-module .timer-preset[aria-pressed='true'] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
 }
 .timelog-module .timer-times {
   display: grid;
   gap: 10px;
 }
 .timelog-module .timer-time-summary {
+  --action-color: var(--md-sys-color-on-surface);
+  --action-background: var(--md-sys-color-surface-container-high);
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  justify-content: stretch;
   width: 100%;
   gap: 12px;
   padding: 14px;
   border-radius: 15px;
-  background: var(--input);
   text-align: left;
 }
 .timelog-module .timer-time-summary > span {
@@ -266,16 +280,15 @@
   align-items: flex-start;
 }
 .timelog-module .timer-time-summary small {
-  color: var(--muted);
-  font-size: 10px;
+  color: var(--md-sys-color-on-surface-variant);
+  font: var(--md-type-label-medium);
 }
 .timelog-module .timer-time-summary strong {
-  font-weight: 500;
-  font-size: 14px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .timelog-module .timer-time-summary > svg {
-  color: var(--muted);
+  color: var(--md-sys-color-on-surface-variant);
 }
 .timelog-module .timer-related {
   min-width: 0;
@@ -311,34 +324,25 @@
 .timelog-module .timer-plan select {
   min-width: 0;
   width: 100%;
-  min-height: 32px;
+  min-height: 48px;
   border: 0;
   color: var(--text);
   background: var(--bg);
-  font-size: 14px;
+  font: var(--md-type-body-large);
 }
-.timelog-module .timer-content-field {
+.timelog-module .timer-content-label {
   display: grid;
-  grid-template-columns: 62px minmax(0, 1fr);
-  gap: 12px;
-  margin-top: 12px;
-}
-.timelog-module .timer-content-activity {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: 8px;
-  padding: 10px 4px;
-  border-radius: 15px;
+}
+.timelog-module .timer-content-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.timelog-module .timer-content-heading > svg {
   color: var(--activity-color, var(--accent));
-  background: var(--input);
 }
-.timelog-module .timer-content-activity small {
-  color: var(--secondary);
-  font-size: 10px;
-}
-.timelog-module .timer-content-field textarea {
+.timelog-module .timer-content-label textarea {
   display: block;
   min-width: 0;
   width: 100%;
@@ -354,42 +358,53 @@
 }
 .timelog-module .timer-footer-actions {
   display: grid;
-  grid-template-columns: 1.15fr 1fr 0.7fr;
-  gap: 12px;
+  grid-template-columns: max-content minmax(48px, 1fr) max-content;
+  gap: 8px;
   align-items: center;
   padding: 12px 0;
   position: static;
   background: var(--canvas);
   z-index: 3;
 }
-.timelog-module .timer-footer-actions > button {
-  min-height: 46px;
-  border-radius: 24px;
-  font-size: 13px;
+.timelog-module .timer-footer-actions .m3-action {
+  white-space: nowrap;
+  padding-inline: 12px;
 }
-.timelog-module .timer-footer-actions .timer-next {
-  color: var(--accent);
-  background: var(--accent-tint);
-}
-.timelog-module .timer-footer-actions .timer-finish {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.timelog-module .timer-footer-actions .timer-cancel {
-  color: var(--muted);
+:root .timer-session .timer-times .quick-chips button,
+:root .timer-controls-dialog .quick-chips button {
+  min-height: 48px;
+  padding-inline: 12px;
+  font: var(--md-type-label-large);
 }
 .preset-edit-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 142px), 1fr));
   gap: 8px;
 }
 .preset-edit-list > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px 4px 14px;
+  padding-inline: 12px 4px;
   background: var(--bg);
   border-radius: 12px;
+  font: var(--md-type-body-medium);
+  white-space: nowrap;
+}
+.timer-controls-dialog .timer-next-activity {
+  display: grid;
+  gap: 12px;
+  padding: 0 24px 24px;
+}
+.timelog-module .timer-next-activity .activity-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 70px), 1fr));
+}
+.timelog-module .timer-next-activity .section-note,
+.timelog-module .timer-controls-dialog .footnote {
+  font: var(--md-type-body-medium);
+}
+.timer-controls-dialog .dialog-actions > .form-error {
+  flex: 1 0 100%;
 }
 @media (max-width: 700px) {
   .timelog-module .timer-session {
@@ -422,8 +437,11 @@
     margin: 12px 0;
     padding-block: 10px;
   }
-  .timelog-module .timer-content-field textarea {
+  .timelog-module .timer-content-label textarea {
     min-height: 78px;
+  }
+  .timer-controls-dialog .dialog-actions > .m3-action {
+    flex: 1;
   }
 }
 @media (min-width: 701px) {
@@ -448,9 +466,6 @@
     min-height: 92px;
     padding-block: 8px;
   }
-  .timelog-module .timer-footer-actions {
-    bottom: 0;
-  }
 }
 @media (min-width: 1101px) {
   .timelog-module .timer-session {
@@ -473,7 +488,7 @@
   .timelog-module .timer-related {
     padding: 26px;
   }
-  .timelog-module .timer-content-field textarea {
+  .timelog-module .timer-content-label textarea {
     min-height: 170px;
   }
   .timelog-module .timer-footer-actions {

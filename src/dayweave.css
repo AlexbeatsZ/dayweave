@@ -171,9 +171,6 @@
   resize: vertical;
   font-size: 12px;
 }
-.sync-settings > .button {
-  margin: 7px 8px 7px 0;
-}
 .sync-status {
   display: flex;
   flex-wrap: wrap;

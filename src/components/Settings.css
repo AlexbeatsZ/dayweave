@@ -171,21 +171,18 @@ dialog.settings-modal::backdrop {
   accent-color: var(--accent);
 }
 
-.settings-modal :is(.data-actions, .usage-actions) {
+.settings-modal .data-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.settings-modal .button {
-  min-height: 42px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  font-size: 13px;
+.settings-modal .usage-settings-fields > .m3-action-filled {
+  justify-self: start;
 }
 
-.settings-modal .usage-settings-fields > .button {
-  justify-self: start;
+.settings-modal .sync-settings > .m3-action {
+  margin-block: 7px;
 }
 
 .settings-modal :is(.field-hint, .sync-settings p) {
@@ -251,6 +248,7 @@ dialog.settings-modal::backdrop {
 
 .settings-modal .calendar-feed {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 14px;
   margin-bottom: 12px;
@@ -266,6 +264,10 @@ dialog.settings-modal::backdrop {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.settings-modal :is(.calendar-feed-head, .calendar-feed-link) > input {
+  flex: 1;
 }
 
 .settings-modal .calendar-feed-head > svg {
@@ -310,14 +312,16 @@ dialog.settings-modal::backdrop {
   background: color-mix(in srgb, var(--accent) 10%, var(--input));
 }
 
-.settings-modal .calendar-feed-link .button {
-  flex: none;
+.settings-modal .calendar-feed-actions {
+  flex-wrap: wrap;
 }
 
-.settings-modal .calendar-feeds .button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.settings-modal .calendar-feed-actions .m3-action {
+  padding-inline: 12px;
+}
+
+.settings-modal .calendar-feed-copy {
+  min-inline-size: calc(60px + 3em);
 }
 
 @media (max-width: 700px) {
@@ -356,6 +360,10 @@ dialog.settings-modal::backdrop {
 
   .settings-modal .settings-content {
     padding: 0 18px 20px;
+  }
+
+  .settings-modal .usage-privacy-rules .data-actions > .m3-action {
+    padding-inline: 12px;
   }
 
   .settings-modal .theme-choices {

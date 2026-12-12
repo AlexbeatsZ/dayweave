@@ -114,7 +114,7 @@ export function SyncSettings() {
             <>
               <p className="field-hint">{status.addresses?.join(' · ')}</p>
               <button
-                className="button"
+                className="m3-action m3-action-filled"
                 disabled={busy}
                 onClick={() =>
                   void run(async () => {
@@ -123,7 +123,7 @@ export function SyncSettings() {
                   })
                 }
               >
-                <Link size={15} />
+                <Link aria-hidden="true" />
                 生成 5 分钟配对邀请
               </button>
               {generated && (
@@ -133,7 +133,7 @@ export function SyncSettings() {
                     <textarea readOnly value={generated} />
                   </label>
                   <button
-                    className="button"
+                    className="m3-action"
                     onClick={() =>
                       void run(async () => {
                         await navigator.clipboard.writeText(generated);
@@ -141,7 +141,7 @@ export function SyncSettings() {
                       })
                     }
                   >
-                    <Copy size={15} />
+                    <Copy aria-hidden="true" />
                     {copied ? '已复制' : '复制邀请'}
                   </button>
                   <p className="field-hint">
@@ -153,7 +153,7 @@ export function SyncSettings() {
                 <div className="sync-peer" key={peer.id}>
                   <span>{peer.name}</span>
                   <button
-                    className="button"
+                    className="m3-action m3-action-danger"
                     disabled={busy}
                     onClick={() => void run(() => bridge.revoke!(peer.id))}
                   >
@@ -184,7 +184,7 @@ export function SyncSettings() {
                     />
                   </label>
                   <button
-                    className="button"
+                    className="m3-action m3-action-filled"
                     disabled={busy || !endpoint.trim()}
                     onClick={() =>
                       void run(async () => {
@@ -201,11 +201,11 @@ export function SyncSettings() {
                 </details>
               )}
               <button
-                className="button"
+                className="m3-action"
                 disabled={busy}
                 onClick={() => void run(() => bridge.now())}
               >
-                <RefreshCw size={15} />
+                <RefreshCw aria-hidden="true" />
                 立即同步
               </button>
               <p className="field-hint">
@@ -215,11 +215,11 @@ export function SyncSettings() {
           ) : (
             <>
               <button
-                className="button"
+                className="m3-action"
                 disabled={busy}
                 onClick={() => void run(async () => setPeers(await bridge.discover()))}
               >
-                <RefreshCw size={15} />
+                <RefreshCw aria-hidden="true" />
                 查找局域网同步中心
               </button>
               {peers.map((peer) => (
@@ -255,7 +255,7 @@ export function SyncSettings() {
                 />
               </label>
               <button
-                className="button primary"
+                className="m3-action m3-action-filled"
                 disabled={busy || !invitation.trim()}
                 onClick={() =>
                   void run(async () => {
@@ -264,7 +264,7 @@ export function SyncSettings() {
                   })
                 }
               >
-                <Link size={15} />
+                <Link aria-hidden="true" />
                 配对并同步
               </button>
               {bridge.enableHub && (
@@ -274,11 +274,11 @@ export function SyncSettings() {
                     只需在常在线的 ROG 开启一次。其他电脑使用上方配对入口。
                   </p>
                   <button
-                    className="button"
+                    className="m3-action"
                     disabled={busy}
                     onClick={() => void run(() => bridge.enableHub!())}
                   >
-                    <Server size={15} />
+                    <Server aria-hidden="true" />
                     开启同步中心
                   </button>
                 </details>
@@ -287,11 +287,11 @@ export function SyncSettings() {
           )}
           {status && status.mode !== 'off' && (
             <button
-              className="button"
+              className="m3-action m3-action-danger"
               disabled={busy}
               onClick={() => void run(() => bridge.disconnect())}
             >
-              <Unlink size={15} />
+              <Unlink aria-hidden="true" />
               {status.mode === 'hub' ? '关闭同步中心' : '断开同步（保留本机数据）'}
             </button>
           )}

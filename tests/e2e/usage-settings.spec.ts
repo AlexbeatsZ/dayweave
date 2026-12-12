@@ -206,3 +206,59 @@ test('application picker remains usable at phone width', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: test.info().outputPath('ignored-applications-phone.png') });
 });
+
+test('narrow settings keep actions inside their fields and show copy feedback in the dialog', async ({
+  context,
+  page,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.evaluate(() => {
+    window.clearlist!.apiInfo = async () => ({
+      enabled: true,
+      url: 'http://127.0.0.1:42828',
+      token: 'isolated-token',
+    });
+  });
+  await page.getByRole('button', { name: '打开导航', exact: true }).click();
+  await page.getByRole('button', { name: '设置与同步', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '设置', exact: true });
+  const navigation = dialog.getByRole('navigation', { name: '设置分类' });
+  await navigation.getByRole('button', { name: '自动记录', exact: true }).click();
+  const privacyValue = 'private'.repeat(60);
+  const input = dialog.getByLabel('添加敏感词');
+  await input.fill(privacyValue);
+  const add = input.locator('..').getByRole('button', { name: '添加', exact: true });
+  await add.click();
+  const remove = dialog.getByRole('button', { name: '移除敏感词 ' + privacyValue, exact: true });
+  expect(await remove.boundingBox()).toMatchObject({ width: 48, height: 48 });
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+
+  await navigation.getByRole('button', { name: '日程', exact: true }).click();
+  await dialog.getByRole('button', { name: '新建订阅', exact: true }).click();
+  const feed = dialog.locator('.calendar-feed').first();
+  await feed.getByLabel('中心地址', { exact: true }).fill('https://sync.example.test/dayweave');
+  const link = feed.getByLabel('订阅链接', { exact: true });
+  await link.focus();
+  const copy = feed.getByRole('button', { name: '复制', exact: true });
+  const copyWidth = (await copy.boundingBox())!.width;
+  await copy.click();
+  expect(
+    (await feed.getByRole('button', { name: '已复制', exact: true }).boundingBox())!.width,
+  ).toBe(copyWidth);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await link.inputValue());
+  expect(
+    await feed.evaluate((element) => {
+      const right = element.getBoundingClientRect().right;
+      return Array.from(element.querySelectorAll('input, select, button')).every(
+        (control) => control.getBoundingClientRect().right <= right,
+      );
+    }),
+  ).toBe(true);
+
+  await navigation.getByRole('button', { name: '接口与关于', exact: true }).click();
+  await dialog.getByRole('button', { name: '复制访问令牌', exact: true }).click();
+  await expect(dialog.getByRole('status')).toHaveText('访问令牌已复制');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('isolated-token');
+});

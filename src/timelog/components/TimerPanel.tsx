@@ -26,6 +26,7 @@ import { lastRecordEnd } from '../timeline';
 import { TagToggles } from './TagChips';
 import { Dialog } from './Dialog';
 import { ActivityIcon } from '../../phone/ActivityIcon';
+import { IconAction } from '../../components/IconAction';
 import { SORT_HOLD_MS, useSortDrag } from '../../phone/useSortDrag';
 import '../../phone/sort.css';
 import type { Commit } from './Editor';
@@ -59,6 +60,7 @@ export function TimerPanel({
   const [exactStart, setExactStart] = useState<number | null>(null);
   const [customMinutes, setCustomMinutes] = useState('');
   const [error, setError] = useState('');
+  const [savingPreset, setSavingPreset] = useState(false);
   const presets = state.settings.timerPresets ?? [5, 30, 45, 60];
   const todaysTasks = tasks.filter(
     (task) => !task.deletedAt && !taskCompleted(task) && Object.hasOwn(task.dates, dateKey()),
@@ -81,6 +83,12 @@ export function TimerPanel({
   const currentActivity = timer
     ? state.activities.find((activity) => activity.id === timer.activityId)
     : undefined;
+  const paused = timer?.runningSince === null;
+  const editorError = error && (
+    <p role="alert" className="form-error">
+      {error}
+    </p>
+  );
   const openTimes = () => {
     if (!timer) return;
     chooseStart(timer.startedAt);
@@ -93,6 +101,7 @@ export function TimerPanel({
     setExactStart(at);
   }
   const close = () => {
+    if (editing === 'presets' && savingPreset) return;
     setEditing(null);
     setError('');
   };
@@ -155,6 +164,38 @@ export function TimerPanel({
       value ? '已切换倒计时' : '已切换正计时',
     );
   }
+  async function savePreset(value: number, operation: 'add' | 'remove') {
+    if (savingPreset) return;
+    if (!Number.isInteger(value) || value < 1 || value > 10080) {
+      setError('请输入 1 至 10080 的整数分钟');
+      return;
+    }
+    const adding = operation === 'add';
+    setError('');
+    setSavingPreset(true);
+    try {
+      const saved = await commit(
+        (current) => {
+          const values = current.settings.timerPresets ?? [5, 30, 45, 60];
+          return {
+            ...current,
+            settings: {
+              ...current.settings,
+              timerPresets: adding
+                ? [...new Set([...values, value])].sort((a, b) => a - b)
+                : values.filter((minute) => minute !== value),
+              updatedAt: timestamp(current.settings.updatedAt),
+            },
+          };
+        },
+        adding ? '预设已添加' : '预设已删除',
+        setError,
+      );
+      if (saved && adding) setCustomMinutes('');
+    } finally {
+      setSavingPreset(false);
+    }
+  }
   const activityGrid = (select: (id: string) => void) => (
     <div className="activity-grid">
       {activities.map((activity) => (
@@ -175,9 +216,9 @@ export function TimerPanel({
                 <ActivityIcon name={currentActivity?.name ?? ''} size={22} />
                 <h2>{currentActivity?.name}</h2>
               </span>
-              <span className="timer-status" data-paused={timer.runningSince === null}>
-                <i />
-                {timer.runningSince === null ? '已暂停' : countdown ? '倒计时' : '正计时'}
+              <span className="timer-status" data-paused={paused}>
+                <i aria-hidden />
+                {paused ? '已暂停' : countdown ? '倒计时' : '正计时'}
               </span>
             </header>
             <div className="timer-clock-area">
@@ -190,47 +231,55 @@ export function TimerPanel({
                   <strong className="timer-clock" aria-label="计时时长">
                     {formatClock(clock)}
                   </strong>
-                  <button
+                  <IconAction
                     className="timer-pause"
-                    aria-label={timer.runningSince === null ? '继续' : '暂停'}
+                    label={paused ? '继续' : '暂停'}
                     onClick={() =>
                       void commit(
                         (current) =>
                           current.timer?.id === timer.id
                             ? toggleTimer(current, Date.now())
                             : current,
-                        timer.runningSince === null ? '已继续计时' : '已暂停',
+                        paused ? '已继续计时' : '已暂停',
                       )
                     }
                   >
-                    {timer.runningSince === null ? <Play size={18} /> : <Pause size={18} />}
-                  </button>
+                    <span aria-hidden>{paused ? <Play /> : <Pause />}</span>
+                  </IconAction>
                 </div>
               </div>
             </div>
-            <div className="timer-presets" aria-label="倒计时预设">
-              <button aria-pressed={!countdown} onClick={() => void choosePreset(null)}>
+            <div className="timer-presets" role="group" aria-label="倒计时预设">
+              <button
+                type="button"
+                className="m3-action timer-preset"
+                aria-pressed={!countdown}
+                onClick={() => void choosePreset(null)}
+              >
                 正计时
               </button>
               {presets.map((value) => (
                 <button
                   key={value}
+                  type="button"
+                  className="m3-action timer-preset"
                   aria-pressed={countdown && Math.abs(clock - value * 60000) < 1000}
                   onClick={() => void choosePreset(value)}
                 >
                   {value} min
                 </button>
               ))}
-              <button
-                className="icon-button"
-                aria-label="管理倒计时预设"
-                onClick={() => setEditing('presets')}
-              >
-                <Plus size={17} />
-              </button>
+              <IconAction label="管理倒计时预设" onClick={() => setEditing('presets')}>
+                <Plus aria-hidden />
+              </IconAction>
             </div>
             <div className="timer-times">
-              <button className="timer-time-summary" aria-label="调整起止时间" onClick={openTimes}>
+              <button
+                type="button"
+                className="m3-action timer-time-summary"
+                aria-label="调整起止时间"
+                onClick={openTimes}
+              >
                 <span>
                   <small>开始</small>
                   <strong>{zoneClock(timer.startedAt)}</strong>
@@ -239,7 +288,7 @@ export function TimerPanel({
                   <small>结束</small>
                   <strong>{timer.plannedEndAt ? zoneClock(timer.plannedEndAt) : '未设置'}</strong>
                 </span>
-                <ChevronRight size={16} />
+                <ChevronRight aria-hidden />
               </button>
               {/* Starting from where the previous record ended is the common correction. */}
               {previousEnd > 0 && previousEnd !== timer.startedAt && (
@@ -309,14 +358,13 @@ export function TimerPanel({
                 )}
               </select>
             </label>
-            <div className="timer-content-label">活动内容</div>
-            <div className="timer-content-field">
+            <label className="timer-content-label">
               <span
-                className="timer-content-activity"
+                className="timer-content-heading"
                 style={{ '--activity-color': currentActivity?.color } as CSSProperties}
               >
-                <ActivityIcon name={currentActivity?.name ?? ''} size={25} />
-                <small>{currentActivity?.name}</small>
+                <ActivityIcon name={currentActivity?.name ?? ''} size={20} />
+                活动内容
               </span>
               <textarea
                 aria-label="计时描述"
@@ -337,19 +385,21 @@ export function TimerPanel({
                     );
                 }}
               />
-            </div>
+            </label>
           </section>
           <footer className="timer-footer-actions">
             <button
-              className="timer-next"
+              type="button"
+              className="m3-action"
               disabled={elapsed < 1000}
               onClick={() => setEditing('next')}
             >
+              <ArrowRight aria-hidden />
               下一个活动
-              <ArrowRight size={15} />
             </button>
             <button
-              className="primary timer-finish"
+              type="button"
+              className="m3-action m3-action-filled"
               disabled={elapsed < 1000}
               onClick={() =>
                 void commit(
@@ -364,7 +414,8 @@ export function TimerPanel({
               完成
             </button>
             <button
-              className="timer-cancel"
+              type="button"
+              className="m3-action"
               onClick={() =>
                 void commit(
                   (current) =>
@@ -450,6 +501,8 @@ export function TimerPanel({
                 : '下一个活动'
           }
           close={close}
+          closeDisabled={editing === 'presets' && savingPreset}
+          className="timer-controls-dialog"
         >
           {editing === 'times' && (
             <div className="editor">
@@ -495,9 +548,16 @@ export function TimerPanel({
               <p className="footnote">
                 晚于现在的结束时间会进入倒计时；早于现在会保存为已结束记录。时间按日程时区计算。
               </p>
-              <button className="primary" onClick={() => void saveTimes()}>
-                保存起止时间
-              </button>
+              {editorError}
+              <div className="dialog-actions">
+                <button
+                  type="button"
+                  className="m3-action m3-action-filled"
+                  onClick={() => void saveTimes()}
+                >
+                  保存起止时间
+                </button>
+              </div>
             </div>
           )}
           {editing === 'presets' && (
@@ -506,27 +566,14 @@ export function TimerPanel({
                 {presets.map((value) => (
                   <div key={value}>
                     <span>{value} 分钟</span>
-                    <button
-                      className="icon-button"
-                      aria-label={`删除 ${value} 分钟预设`}
-                      onClick={() =>
-                        void commit(
-                          (current) => ({
-                            ...current,
-                            settings: {
-                              ...current.settings,
-                              timerPresets: (
-                                current.settings.timerPresets ?? [5, 30, 45, 60]
-                              ).filter((minute) => minute !== value),
-                              updatedAt: timestamp(current.settings.updatedAt),
-                            },
-                          }),
-                          '预设已删除',
-                        )
-                      }
+                    <IconAction
+                      destructive
+                      label={`删除 ${value} 分钟预设`}
+                      disabled={savingPreset}
+                      onClick={() => void savePreset(value, 'remove')}
                     >
-                      <X size={17} />
-                    </button>
+                      <X aria-hidden />
+                    </IconAction>
                   </div>
                 ))}
               </div>
@@ -538,46 +585,25 @@ export function TimerPanel({
                   min="1"
                   max="10080"
                   value={customMinutes}
+                  disabled={savingPreset}
                   onChange={(event) => setCustomMinutes(event.target.value)}
                 />
               </label>
-              <button
-                className="primary"
-                onClick={() => {
-                  const value = Number(customMinutes);
-                  if (!Number.isInteger(value) || value < 1 || value > 10080) {
-                    setError('请输入 1 至 10080 的整数分钟');
-                    return;
-                  }
-                  void commit(
-                    (current) => ({
-                      ...current,
-                      settings: {
-                        ...current.settings,
-                        timerPresets: [
-                          ...new Set([
-                            ...(current.settings.timerPresets ?? [5, 30, 45, 60]),
-                            value,
-                          ]),
-                        ].sort((a, b) => a - b),
-                        updatedAt: timestamp(current.settings.updatedAt),
-                      },
-                    }),
-                    '预设已添加',
-                  ).then((saved) => {
-                    if (saved) {
-                      setCustomMinutes('');
-                      setError('');
-                    }
-                  });
-                }}
-              >
-                添加预设
-              </button>
+              <div className="dialog-actions">
+                {editorError}
+                <button
+                  type="button"
+                  className="m3-action m3-action-filled"
+                  disabled={savingPreset}
+                  onClick={() => void savePreset(Number(customMinutes), 'add')}
+                >
+                  添加预设
+                </button>
+              </div>
             </div>
           )}
           {editing === 'next' && (
-            <>
+            <div className="timer-next-activity">
               <p className="section-note">选择下一项后，当前活动会记录并在同一时刻衔接下一项。</p>
               {activityGrid((id) => {
                 const at = Date.now();
@@ -592,12 +618,8 @@ export function TimerPanel({
                   if (saved) close();
                 });
               })}
-            </>
-          )}
-          {error && (
-            <p role="alert" className="form-error">
-              {error}
-            </p>
+              {editorError}
+            </div>
           )}
         </Dialog>
       )}

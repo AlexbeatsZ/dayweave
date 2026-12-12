@@ -828,7 +828,7 @@ export function MobileApp() {
           </div>
         </Modal>
       )}
-      {settings && <Settings onClose={() => setSettings(false)} onMessage={notice} />}
+      {settings && <Settings onClose={() => setSettings(false)} />}
       {toast && (
         <div className="phone-toast" role={toast.error ? 'alert' : 'status'}>
           {toast.error ? <CircleAlert size={17} /> : <Check size={17} />}

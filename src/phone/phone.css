@@ -730,7 +730,7 @@
 }
 .phone-shell .timelog-module .card-content h3 {
   font-size: 14px;
-  padding-right: 30px;
+  padding-inline-end: 48px;
   min-height: 24px;
 }
 .phone-shell .timelog-module .nature {
@@ -764,18 +764,8 @@
 .phone-shell .timelog-module .tags span {
   font-size: 10px;
 }
-.phone-shell .timelog-module .card-menu {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-}
 .phone-shell .timelog-module .card-main {
   position: relative;
-}
-.phone-shell .timelog-module .card-menu summary {
-  width: 35px;
-  height: 35px;
-  padding: 8px;
 }
 .phone-shell .timelog-module .fill-actions {
   padding: 0 8px;

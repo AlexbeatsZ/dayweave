@@ -29,13 +29,13 @@
   margin: 0;
   min-width: 320px;
 }
-.timelog-module button,
+.timelog-module button:not(:where(.m3-action)),
 .timelog-module input,
 .timelog-module select,
 .timelog-module textarea {
   font: inherit;
 }
-.timelog-module button {
+.timelog-module button:not(:where(.m3-action)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -46,11 +46,11 @@
   cursor: pointer;
   border-radius: 7px;
 }
-.timelog-module button:disabled {
+.timelog-module button:not(:where(.m3-action)):disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
-.timelog-module button:not(:disabled):hover {
+.timelog-module button:not(:where(.m3-action, :disabled)):hover {
   background: var(--soft);
 }
 .timelog-module button:focus-visible,
@@ -290,40 +290,6 @@
   color: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-}
-.timelog-module .card-menu {
-  position: relative;
-}
-.timelog-module .card-menu summary {
-  display: flex;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 5px;
-  color: var(--muted);
-}
-.timelog-module .card-menu summary::-webkit-details-marker {
-  display: none;
-}
-.timelog-module .card-menu[open] {
-  z-index: 5;
-}
-.timelog-module .card-menu > div {
-  position: absolute;
-  right: 0;
-  top: 30px;
-  width: 150px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 5px;
-  box-shadow: 0 5px 24px var(--shadow);
-}
-.timelog-module .card-menu button {
-  display: flex;
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 37px;
-  padding: 7px 10px;
 }
 .timelog-module .fill-actions {
   border-top: 1px solid var(--line);
@@ -605,41 +571,6 @@
   background: var(--activity-color);
   border-radius: inherit;
 }
-.timelog-module .goal-menu {
-  position: absolute;
-  top: 0;
-  right: 0;
-}
-.timelog-module .goal-menu summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  color: var(--muted);
-  cursor: pointer;
-}
-.timelog-module .goal-menu > div {
-  position: absolute;
-  top: 44px;
-  right: 0;
-  padding: 6px;
-  z-index: 6;
-  width: 115px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: 0 5px 15px var(--shadow);
-  border-radius: 10px;
-}
-.timelog-module .goal-menu button {
-  display: block;
-  width: 100%;
-  padding: 10px;
-  text-align: left;
-  font-size: 12px;
-}
 .timelog-module .segmented {
   display: flex;
   gap: 3px;
@@ -792,13 +723,6 @@
   display: grid;
   gap: 8px;
   font-size: 12px;
-}
-.timelog-module .confirm-body {
-  padding: 24px;
-  line-height: 1.8;
-}
-.timelog-module .confirm-body + .dialog-actions {
-  padding: 18px 24px;
 }
 .timelog-module .form-error {
   border: 1px solid color-mix(in srgb, var(--negative) 35%, transparent);
@@ -986,9 +910,6 @@
     font-size: 10px;
     gap: 5px 11px;
   }
-  .timelog-module .card-menu summary {
-    padding: 1px;
-  }
   .timelog-module .fill-actions {
     gap: 0 11px;
     padding: 3px 9px;
@@ -1069,9 +990,6 @@
     left: 50%;
     font-size: 12px;
   }
-  .timelog-module .confirm-body {
-    padding: 22px 18px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .timelog-module * {
@@ -1103,15 +1021,22 @@
 }
 .timelog-module .goal-icon-slot {
   flex: none;
-  width: 18px;
+  width: 26px;
   height: 18px;
 }
-/* Manual goals: the check takes the icon's place (top-left of the card). */
+/* The 48px check target and the card's edit/drag handle are siblings. */
 .timelog-module .goal-check {
   position: absolute;
-  /* 16px drawn circle centred on the 18px icon slot, matching the stopwatch's body. */
-  top: 22px;
-  left: 21px;
+  inset-block-start: 8px;
+  inset-inline-start: 5px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+}
+.timelog-module .goal-check-mark {
   display: grid;
   place-items: center;
   width: 16px;
@@ -1120,7 +1045,7 @@
   border-radius: 50%;
   color: transparent;
 }
-.timelog-module .goal-card .goal-check[aria-pressed='true'] {
+.timelog-module .goal-check[aria-pressed='true'] .goal-check-mark {
   color: var(--surface);
   background: var(--activity-color);
 }

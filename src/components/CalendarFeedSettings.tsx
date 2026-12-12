@@ -58,7 +58,7 @@ export function CalendarFeedSettings() {
       ))}
       <button
         type="button"
-        className="button"
+        className="m3-action"
         onClick={() =>
           void save((rows) => [
             ...rows,
@@ -73,7 +73,7 @@ export function CalendarFeedSettings() {
           ])
         }
       >
-        <Plus size={15} /> 新建订阅
+        <Plus aria-hidden="true" /> 新建订阅
       </button>
       <p className="field-hint">
         在 Google「通过网址添加」、Outlook「从 Web 订阅」或
@@ -190,7 +190,7 @@ function FeedRow({
         />
         <button
           type="button"
-          className="button"
+          className="m3-action calendar-feed-copy"
           disabled={!link || !feed.enabled}
           onClick={async () => {
             try {
@@ -202,28 +202,28 @@ function FeedRow({
             }
           }}
         >
-          <Copy size={14} /> {copied ? '已复制' : '复制'}
+          <Copy aria-hidden="true" /> {copied ? '已复制' : '复制'}
         </button>
       </div>
       <div className="calendar-feed-actions">
         <button
           type="button"
-          className="button"
+          className="m3-action"
           onClick={() => {
             if (window.confirm(`重置后「${feed.name}」原链接失效，需要在外部日历中重新订阅。`))
               void patch({ token: newToken() });
           }}
         >
-          <RefreshCw size={14} /> 重置链接
+          <RefreshCw aria-hidden="true" /> 重置链接
         </button>
         <button
           type="button"
-          className="button"
+          className="m3-action m3-action-danger"
           onClick={() => {
             if (window.confirm(`删除「${feed.name}」后外部日历将无法再读取它。`)) void remove();
           }}
         >
-          <Trash2 size={14} /> 删除
+          <Trash2 aria-hidden="true" /> 删除
         </button>
       </div>
     </div>

@@ -206,21 +206,20 @@
 .usage-rule-tags > span {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   gap: 6px;
-  padding: 5px 8px;
+  padding-inline-start: 12px;
   border-radius: 6px;
   background: var(--input);
   overflow-wrap: anywhere;
 }
-.usage-rule-tags button {
-  display: flex;
-  padding: 2px;
-  background: none;
-  border: 0;
-  color: var(--muted);
+.usage-rule-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .usage-rule-input {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 .usage-rule-input input {
@@ -284,22 +283,7 @@
   accent-color: var(--accent);
 }
 .usage-app-picker footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-.usage-app-picker footer button {
-  padding: 9px 16px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-.usage-app-picker footer .primary-button {
-  background: var(--accent);
-  color: white;
-  border-color: transparent;
+  padding-top: 4px;
 }
 .usage-statistics {
   display: grid;

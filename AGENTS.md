@@ -6,6 +6,8 @@ Ship 时织 / Dayweave: unified tasks, time records/goals, timezone-aware arrang
 
 # Current State
 
+- 2026-12-12 手动记录和目标卡片共用避开底栏的互斥菜单，键盘与 Android 返回可关闭并恢复触发焦点。记录删除、补空档和计时预设在弹窗内反馈写入失败，磁盘异常由原保存队列重试。暂停与继续共用圆环内固定位置，计时和设置操作采用共享 Material 触区与文字角色，接口复制反馈留在设置内。仍待预览审阅。
+
 - 2026-12-12 安排页顶部使用「待办 / 日程」连接式单选组，与系列修改范围共用 ConnectedChoice，月视图与周视图按模式分别保留。未改业务或版本，仍待用户预览授权。
 
 - 2026-12-11 默认启用共享 Material 文字角色。待办与日程表单、日期导航按用途复用文字、图标、填充主按钮和连接式按钮组。计时活动库的组内新增与活动网格对齐。组件选择及对应 Google 来源见 `docs/design/material-expressive.md`。

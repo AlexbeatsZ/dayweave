@@ -441,40 +441,6 @@ label {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.card-menu {
-  position: relative;
-}
-.card-menu summary {
-  display: flex;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 5px;
-  color: var(--muted);
-}
-.card-menu summary::-webkit-details-marker {
-  display: none;
-}
-.card-menu[open] {
-  z-index: 5;
-}
-.card-menu > div {
-  position: absolute;
-  right: 0;
-  top: 30px;
-  width: 150px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 5px;
-  box-shadow: 0 5px 24px var(--shadow);
-}
-.card-menu button {
-  display: flex;
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 37px;
-  padding: 7px 10px;
-}
 .fill-actions {
   border-top: 1px solid var(--line);
   display: flex;
@@ -907,13 +873,6 @@ dialog.wide-dialog {
   margin-top: 5px;
   padding-top: 19px;
 }
-.confirm-body {
-  padding: 24px;
-  line-height: 1.8;
-}
-.confirm-body + .dialog-actions {
-  padding: 18px 24px;
-}
 .form-error {
   border: 1px solid color-mix(in srgb, var(--negative) 35%, transparent);
   background: color-mix(in srgb, var(--negative) 8%, var(--surface));
@@ -1198,9 +1157,6 @@ dialog.wide-dialog {
     font-size: 10px;
     gap: 5px 11px;
   }
-  .card-menu summary {
-    padding: 1px;
-  }
   .fill-actions {
     gap: 0 11px;
     padding: 3px 9px;
@@ -1341,9 +1297,6 @@ dialog.wide-dialog {
     bottom: calc(82px + env(safe-area-inset-bottom));
     left: 50%;
     font-size: 12px;
-  }
-  .confirm-body {
-    padding: 22px 18px;
   }
   .focus-content {
     padding: 30px 12px;

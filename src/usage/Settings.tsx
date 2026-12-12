@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronRight, Plus, X } from 'lucide-react';
+import { IconAction } from '../components/IconAction';
 import { usageBridge, usageChanged, useUsage } from './client';
 import { ApplicationPicker } from './ApplicationPicker';
 import type { UsageSettings } from './domain';
@@ -32,14 +33,13 @@ function PrivacyRules({
       <div className="usage-rule-tags">
         {values.map((value) => (
           <span key={value}>
-            {value}
-            <button
-              type="button"
-              aria-label={`移除${title} ${value}`}
+            <span className="usage-rule-value">{value}</span>
+            <IconAction
               onClick={() => onChange(values.filter((item) => item !== value))}
+              label={`移除${title} ${value}`}
             >
-              <X size={14} />
-            </button>
+              <X aria-hidden="true" />
+            </IconAction>
           </span>
         ))}
       </div>
@@ -57,11 +57,12 @@ function PrivacyRules({
           }}
         />
         <button
-          className="button"
+          className="m3-action"
           type="button"
           disabled={!input.trim() || values.length >= 200}
           onClick={add}
         >
+          <Plus aria-hidden="true" />
           添加
         </button>
       </div>
@@ -178,13 +179,13 @@ export function UsageSettingsPanel() {
             onChange={(values) => setDraft({ ...draft, excludedKeywords: values })}
           />
           {usageBridge().permission && (
-            <div className="usage-actions">
+            <div className="data-actions">
               {(window.clearlist?.platform === 'android'
                 ? (['usage', 'browser', 'battery'] as const)
                 : (['usage'] as const)
               ).map((kind) => (
                 <button
-                  className="button"
+                  className="m3-action"
                   type="button"
                   key={kind}
                   onClick={() =>
@@ -209,7 +210,7 @@ export function UsageSettingsPanel() {
           )}
           <button
             type="button"
-            className="button primary"
+            className="m3-action m3-action-filled"
             disabled={busy}
             onClick={() => void save()}
           >

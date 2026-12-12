@@ -561,6 +561,19 @@ body {
   color: var(--text);
   box-shadow: var(--shadow);
 }
+:root .modal-confirm-body {
+  display: grid;
+  gap: 16px;
+  padding: 4px 24px 24px;
+  font: var(--md-type-body-medium);
+  color: var(--md-sys-color-on-surface-variant);
+}
+:root .modal-confirm-body p {
+  margin: 0;
+}
+:root .modal-confirm-body .dialog-actions {
+  padding: 8px 0 0;
+}
 :root dialog.app-dialog::backdrop {
   background: color-mix(in srgb, var(--md-sys-color-scrim) 32%, transparent);
   backdrop-filter: none;
@@ -934,9 +947,6 @@ body {
 :root .settings-modal .settings-section h3 {
   font-size: 16px;
   font-weight: 600;
-}
-:root .settings-modal .settings-section .button {
-  border-radius: 999px;
 }
 
 .loading-screen {

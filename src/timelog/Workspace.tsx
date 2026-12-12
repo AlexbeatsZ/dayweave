@@ -1,6 +1,6 @@
 import { getTimeZone } from '../timezone';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowDown, ArrowUp, Clock3, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Clock3, Pencil, Trash2, X } from 'lucide-react';
 import {
   activeActivity,
   dayKey,
@@ -24,6 +24,7 @@ import { useStore } from '../store';
 import { useClock } from '../runtime';
 import { adjacentGap, buildTimeline, fillAdjacentGap, type TimelineEntry } from './timeline';
 import { Dialog } from './components/Dialog';
+import { CardActionMenu, CardActionMenus } from './components/CardActionMenu';
 import { Editor, type EditTarget } from './components/Editor';
 import { FloatingAdd } from '../phone/Navigation';
 import { TimelineEntries } from './components/TimelineEntries';
@@ -34,9 +35,69 @@ import { DateNavigator } from '../phone/DateNavigator';
 import { AlignedUsageTimeline, UsageToolbar, type TimelineMode } from '../usage/Timeline';
 export type RecordPage = 'timeline' | 'timer';
 export type TimePage = RecordPage | 'goals';
-type Confirm = { title: string; body: string; action: () => Promise<boolean> };
+type Confirm = {
+  title: string;
+  body: string;
+  actionLabel: string;
+  destructive?: boolean;
+  action: (reportError: (text: string) => void) => Promise<boolean>;
+};
 const activityStyle = (color: string) => ({ '--activity-color': color }) as CSSProperties;
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function RecordConfirmation({
+  confirmation,
+  blockedError,
+  close,
+}: {
+  confirmation: Confirm;
+  blockedError: string;
+  close: () => void;
+}) {
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const message = blockedError || error;
+  const cancel = () => {
+    if (!pending.current) close();
+  };
+  return (
+    <Dialog title={confirmation.title} close={cancel} closeDisabled={saving}>
+      <div className="modal-confirm-body">
+        <p>{confirmation.body}</p>
+        {message && (
+          <p className="form-error" role="alert">
+            {message}
+          </p>
+        )}
+        <footer className="dialog-actions">
+          <button type="button" className="m3-action" disabled={saving} onClick={cancel}>
+            取消
+          </button>
+          <button
+            type="button"
+            className={`m3-action ${confirmation.destructive ? 'm3-action-danger' : 'm3-action-filled'}`}
+            disabled={saving || !!blockedError}
+            onClick={async () => {
+              if (pending.current || blockedError) return;
+              pending.current = true;
+              setSaving(true);
+              setError('');
+              try {
+                if (await confirmation.action(setError)) close();
+              } finally {
+                pending.current = false;
+                setSaving(false);
+              }
+            }}
+          >
+            {saving ? '正在保存…' : confirmation.actionLabel}
+          </button>
+        </footer>
+      </div>
+    </Dialog>
+  );
+}
 
 export default function Workspace({
   page,
@@ -51,7 +112,7 @@ export default function Workspace({
   filter?: { activityId?: string; tag?: string };
   goalsPage?: GoalsPage;
 }) {
-  const { data, loaded } = useStore();
+  const { data, loaded, error, errorKind } = useStore();
   const state = data.timelog;
   const [date, setVisibleDate] = useState(initialDate ?? dayKey(Date.now()));
   const now = useClock();
@@ -68,17 +129,11 @@ export default function Workspace({
     [state.records],
   );
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const pendingWrites = useRef(0);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(null), notice.error ? 10000 : 3500);
     return () => clearTimeout(timer);
   }, [notice]);
-  useEffect(() => {
-    if (editor || confirmation)
-      document.querySelectorAll('details[open]').forEach((menu) => menu.removeAttribute('open'));
-  }, [editor, confirmation]);
   useEffect(() => {
     document.title = state?.timer
       ? `${formatClock(duration(liveSpans(state.timer, now)))} · 时织`
@@ -89,8 +144,6 @@ export default function Workspace({
     message = '已保存',
     onError?: (message: string) => void,
   ) {
-    pendingWrites.current += 1;
-    setBusy(true);
     try {
       await mutateState(transform);
       if (message) setNotice({ text: message, error: false });
@@ -99,9 +152,6 @@ export default function Workspace({
       if (onError) onError(errorText(error));
       else setNotice({ text: errorText(error), error: true });
       return false;
-    } finally {
-      pendingWrites.current -= 1;
-      setBusy(pendingWrites.current > 0);
     }
   }
   if (!loaded)
@@ -131,7 +181,8 @@ export default function Workspace({
     setConfirmation({
       title: `填满${direction === 'up' ? '上方' : '下方'}空闲时间`,
       body: `将「${getActivity(row.record.activityId).name}」延长 ${formatDuration(gap.end - gap.start)}（${formatTime(gap.start)}–${endText(gap.end, day)}）。`,
-      action: () =>
+      actionLabel: '填满空闲时间',
+      action: (reportError) =>
         commit(
           (current) =>
             fillAdjacentGap(
@@ -144,6 +195,7 @@ export default function Workspace({
               Date.now(),
             ),
           '已填满空闲时间',
+          reportError,
         ),
     });
   }
@@ -216,47 +268,50 @@ export default function Workspace({
               {record.spans.length > 1 && <span>第 {row.spanIndex + 1} 段</span>}
             </div>
           </div>
-          <details className="card-menu">
-            <summary aria-label={`记录操作 ${activity.name}`}>
-              <MoreHorizontal size={20} />
-            </summary>
-            <div>
-              <button onClick={() => setEditor({ kind: 'record', record })}>
-                <Pencil size={14} />
-                编辑记录
-              </button>
-              <button
-                className="danger"
-                onClick={() =>
+          <CardActionMenu
+            label={`记录操作 ${activity.name}`}
+            actions={[
+              {
+                label: '编辑记录',
+                icon: Pencil,
+                run: () => setEditor({ kind: 'record', record }),
+              },
+              {
+                label: '删除记录',
+                icon: Trash2,
+                destructive: true,
+                run: () =>
                   setConfirmation({
                     title: '删除记录',
                     body: `删除「${activity.name}」${formatDuration(duration(record.spans))} 的记录？`,
-                    action: () =>
-                      commit((current) => {
-                        const latest = current.records.find((item) => item.id === record.id);
-                        if (latest?.updatedAt !== record.updatedAt)
-                          throw new Error('记录已更新，请重新查看。');
-                        return {
-                          ...current,
-                          records: current.records.map((item) =>
-                            item.id === record.id
-                              ? {
-                                  ...item,
-                                  deletedAt: Date.now(),
-                                  updatedAt: timestamp(item.updatedAt),
-                                }
-                              : item,
-                          ),
-                        };
-                      }, '记录已删除'),
-                  })
-                }
-              >
-                <Trash2 size={14} />
-                删除记录
-              </button>
-            </div>
-          </details>
+                    actionLabel: '删除记录',
+                    destructive: true,
+                    action: (reportError) =>
+                      commit(
+                        (current) => {
+                          const latest = current.records.find((item) => item.id === record.id);
+                          if (latest?.updatedAt !== record.updatedAt)
+                            throw new Error('记录已更新，请重新查看。');
+                          return {
+                            ...current,
+                            records: current.records.map((item) =>
+                              item.id === record.id
+                                ? {
+                                    ...item,
+                                    deletedAt: Date.now(),
+                                    updatedAt: timestamp(item.updatedAt),
+                                  }
+                                : item,
+                            ),
+                          };
+                        },
+                        '记录已删除',
+                        reportError,
+                      ),
+                  }),
+              },
+            ]}
+          />
         </div>
         {(up || down) && (
           <div className="fill-actions">
@@ -283,7 +338,7 @@ export default function Workspace({
       </article>
     );
   }
-  return (
+  const workspace = (
     <div className="workspace-shell">
       <main className="main">
         <div className={`panel-content ${page}`}>
@@ -471,24 +526,13 @@ export default function Workspace({
         />
       )}
       {confirmation && (
-        <Dialog title={confirmation.title} close={() => setConfirmation(null)}>
-          <p className="confirm-body">{confirmation.body}</p>
-          <footer className="dialog-actions">
-            <button className="secondary" onClick={() => setConfirmation(null)}>
-              取消
-            </button>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={async () => {
-                if (await confirmation.action()) setConfirmation(null);
-              }}
-            >
-              确认
-            </button>
-          </footer>
-        </Dialog>
+        <RecordConfirmation
+          confirmation={confirmation}
+          blockedError={errorKind === 'storage' || errorKind === 'conflict' ? error : ''}
+          close={() => setConfirmation((current) => (current === confirmation ? null : current))}
+        />
       )}
     </div>
   );
+  return <CardActionMenus>{workspace}</CardActionMenus>;
 }

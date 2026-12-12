@@ -27,7 +27,10 @@ test('experience cards and archived habits move between ongoing and completed on
   await expect(card.locator('.progress-track, .goal-card-status, .goal-check')).toHaveCount(0);
   await expect(page.locator('.goal-group > header')).not.toContainText('上期');
   await card.getByLabel('目标操作 先开始再优化').click();
-  await card.getByRole('button', { name: '归档目标', exact: true }).click();
+  await page
+    .getByRole('menu', { name: '目标操作 先开始再优化' })
+    .getByRole('menuitem', { name: '归档目标', exact: true })
+    .click();
   await expect(card).toHaveCount(0);
   await page.getByRole('tab', { name: '完成', exact: true }).click();
   await expect(card).toBeVisible();
@@ -48,7 +51,10 @@ test('experience cards and archived habits move between ongoing and completed on
   await page.getByRole('tab', { name: '完成', exact: true }).click();
   await expect(card).toContainText('已经养成，保留经验。');
   await card.getByLabel('目标操作 先开始再优化').click();
-  await card.getByRole('button', { name: '恢复进行', exact: true }).click();
+  await page
+    .getByRole('menu', { name: '目标操作 先开始再优化' })
+    .getByRole('menuitem', { name: '恢复进行', exact: true })
+    .click();
   await expect(card).toHaveCount(0);
   await page.getByRole('tab', { name: '进行', exact: true }).click();
   await expect(card).toBeVisible();
@@ -65,7 +71,10 @@ test('experience cards and archived habits move between ongoing and completed on
   await manual.getByRole('button', { name: '勾选今天 每天开始学习', exact: true }).click();
   await expect(manual).toBeVisible();
   await manual.getByLabel('目标操作 每天开始学习').click();
-  await manual.getByRole('button', { name: '归档目标', exact: true }).click();
+  await page
+    .getByRole('menu', { name: '目标操作 每天开始学习' })
+    .getByRole('menuitem', { name: '归档目标', exact: true })
+    .click();
   await page.getByRole('tab', { name: '完成', exact: true }).click();
   await expect(manual).toBeVisible();
   await expect(manual.locator('.goal-check')).toHaveCount(0);

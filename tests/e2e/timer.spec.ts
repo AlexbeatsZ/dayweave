@@ -74,6 +74,80 @@ async function back(page: Page) {
   );
 }
 
+test('narrow timer controls retain their touch targets and clock position across timer states', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  await seed(page, (state) => {
+    state.timelog.activities[0].name = '量子化学研究与复习笔记';
+    state.timelog.settings.timerPresets = [5, 30, 45, 60, 10080];
+  });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.locator('.activity-tile').filter({ hasText: '量子化学研究与复习笔记' }).tap();
+  await expect(page.locator('.timer-status')).toHaveText('正计时');
+  const relativeBox = (control: string) =>
+    page.locator(control).evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const card = element.closest('.timer-focus-card')!.getBoundingClientRect();
+      return { x: x - card.x, y: y - card.y, width, height };
+    });
+  const position = await relativeBox('.timer-pause');
+  expect(position).toMatchObject({ width: 48, height: 48 });
+  const clockPosition = (await relativeBox('.timer-clock')).y;
+
+  await button('10080 min').tap();
+  await expect(page.locator('.timer-status')).toHaveText('倒计时');
+  await expect(page.getByLabel('计时时长')).toHaveText('168:00:00');
+  await expect(button('10080 min')).toHaveAttribute('aria-pressed', 'true');
+  expect(await relativeBox('.timer-pause')).toEqual(position);
+  expect((await relativeBox('.timer-clock')).y).toBe(clockPosition);
+  await page.clock.setFixedTime(NOW + 5000);
+  await button('暂停').press('Enter');
+  await expect(page.locator('.timer-status')).toHaveText('已暂停');
+  await expect(button('继续')).toBeFocused();
+  expect(await relativeBox('.timer-pause')).toEqual(position);
+  await button('继续').press('Enter');
+  await expect(page.locator('.timer-status')).toHaveText('倒计时');
+  expect(await relativeBox('.timer-pause')).toEqual(position);
+  await button('正计时').tap();
+  await expect(page.locator('.timer-status')).toHaveText('正计时');
+
+  const inspect = (controls: string) =>
+    page.locator(controls).evaluateAll((elements) =>
+      elements.map((element) => {
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          size: box.width >= 48 && box.height >= 48,
+          inside: box.left >= 0 && box.right <= innerWidth && element.scrollWidth <= box.width + 1,
+          typography: style.fontSize === '14px' && style.lineHeight === '20px',
+        };
+      }),
+    );
+  for (const control of await inspect(
+    '.timer-presets button, .timer-time-summary, .timer-times .quick-chips button, .timer-footer-actions button',
+  )) {
+    expect(control).toEqual({ size: true, inside: true, typography: true });
+  }
+  for (const [open, title] of [
+    ['管理倒计时预设', '倒计时预设'],
+    ['调整起止时间', '调整起止时间'],
+  ]) {
+    await button(open).tap();
+    const dialog = page.getByRole('dialog', { name: title, exact: true });
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+    for (const control of await inspect('.timer-controls-dialog button')) {
+      expect(control).toEqual({ size: true, inside: true, typography: true });
+    }
+    await back(page);
+    await expect(dialog).not.toBeVisible();
+    await expect(button(open)).toBeFocused();
+  }
+});
+
 test('countdown presets can be customized and persist; pause preserves remaining time and expiry saves the exact deadline once', async ({
   page,
 }) => {
@@ -141,6 +215,52 @@ test('countdown presets can be customized and persist; pause preserves remaining
   expect(
     (await stored(page)).timelog.records.filter((record) => record.id === initial.id),
   ).toHaveLength(1);
+});
+
+test('preset write failure appears inside the dialog and retains the input for recovery', async ({
+  page,
+}) => {
+  await seed(page);
+  await page.locator('.activity-tile').filter({ hasText: '学习' }).tap();
+  await page.getByRole('button', { name: '管理倒计时预设', exact: true }).tap();
+  const dialog = page.getByRole('dialog', { name: '倒计时预设', exact: true });
+  const input = dialog.getByLabel('预设分钟');
+  const add = dialog.getByRole('button', { name: '添加预设', exact: true });
+  await input.fill('15');
+  await page.evaluate(() => {
+    Object.assign(window, {
+      clearlist: {
+        save: async () => {
+          await new Promise<void>((resolve) =>
+            window.addEventListener('release-preset-save', () => resolve(), { once: true }),
+          );
+          throw new Error('disk full');
+        },
+      },
+    });
+  });
+  await add.tap();
+  await expect(add).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: '删除 5 分钟预设', exact: true })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('release-preset-save')));
+  await expect(dialog.getByRole('alert')).toContainText(/保存失败.*disk full/);
+  await expect(dialog.getByRole('alert')).toBeInViewport();
+  await expect(add).toBeEnabled();
+  await expect(input).toHaveValue('15');
+  await expect(page.getByText('预设已添加', { exact: true })).toHaveCount(0);
+  expect((await stored(page)).timelog.settings.timerPresets ?? []).not.toContain(15);
+
+  await back(page);
+  await expect(dialog).not.toBeVisible();
+  await page.evaluate(() => {
+    window.clearlist!.save = async (state) => {
+      localStorage.setItem('dayweave.v1', JSON.stringify(state));
+    };
+  });
+  await page.getByRole('button', { name: '重试保存', exact: true }).click();
+  await expect.poll(async () => (await stored(page)).timelog.settings.timerPresets).toContain(15);
 });
 
 test('start / future end, daily plan, labels and description survive seamless next activity; finish saves while cancel discards', async ({

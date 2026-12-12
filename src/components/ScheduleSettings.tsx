@@ -30,7 +30,7 @@ export function ScheduleSettings() {
         <div className="data-actions">
           <button
             type="button"
-            className="button"
+            className="m3-action"
             disabled={imports.busy}
             onClick={() => void imports.receive(true)}
           >
@@ -38,7 +38,7 @@ export function ScheduleSettings() {
           </button>
           <button
             type="button"
-            className="button"
+            className="m3-action"
             disabled={imports.busy}
             onClick={() => void imports.receive()}
           >
@@ -46,7 +46,7 @@ export function ScheduleSettings() {
           </button>
           <button
             type="button"
-            className="button"
+            className="m3-action"
             onClick={() =>
               run(() => exportText('Dayweave-courses.csv', '﻿' + csvTemplate, 'text/csv'))
             }
@@ -66,13 +66,13 @@ export function ScheduleSettings() {
             <div className="data-actions">
               <button
                 type="button"
-                className="button"
+                className="m3-action"
                 disabled={fudan.busy}
                 onClick={() => void refreshFudan(true)}
               >
                 立即更新课表
               </button>
-              <button type="button" className="button" onClick={stopFudanRefresh}>
+              <button type="button" className="m3-action" onClick={stopFudanRefresh}>
                 关闭自动更新，保留课程
               </button>
             </div>
@@ -82,14 +82,14 @@ export function ScheduleSettings() {
       <section className="settings-section">
         <h3>学期与节次</h3>
         <div className="data-actions">
-          <button type="button" className="button" onClick={() => setEditor('semester')}>
+          <button type="button" className="m3-action" onClick={() => setEditor('semester')}>
             学期与时区
           </button>
-          <button type="button" className="button" onClick={() => setEditor('periods')}>
+          <button type="button" className="m3-action" onClick={() => setEditor('periods')}>
             节次设置
           </button>
           {isMobileApp && (
-            <button type="button" className="button" onClick={() => run(requestWidget)}>
+            <button type="button" className="m3-action" onClick={() => run(requestWidget)}>
               添加桌面小组件
             </button>
           )}
@@ -101,7 +101,7 @@ export function ScheduleSettings() {
         <div className="data-actions">
           <button
             type="button"
-            className="button"
+            className="m3-action"
             onClick={() =>
               run(() =>
                 exportText(

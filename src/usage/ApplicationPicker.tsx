@@ -108,11 +108,15 @@ export function ApplicationPicker({
             );
           })}
         </div>
-        <footer>
-          <button type="button" onClick={close}>
+        <footer className="dialog-actions">
+          <button type="button" className="m3-action" onClick={close}>
             取消
           </button>
-          <button type="button" className="primary-button" onClick={() => onSave(draft)}>
+          <button
+            type="button"
+            className="m3-action m3-action-filled"
+            onClick={() => onSave(draft)}
+          >
             完成
           </button>
         </footer>
